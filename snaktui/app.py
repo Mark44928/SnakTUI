@@ -177,7 +177,7 @@ def main() -> None:
         entry = store.scores[0]
         print(make_share_code(entry.score, entry.level, entry.length, entry.difficulty.lower(), entry.theme, entry.daily))
         return
-    if "--version" in argv or "-V" in argv:
+    if "--version" in argv or "-V" in argv or "-v" in argv:
         from . import __version__
 
         print(f"snaktui {__version__}")
