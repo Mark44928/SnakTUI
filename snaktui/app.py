@@ -182,6 +182,11 @@ def main() -> None:
 
         print(f"snaktui {__version__}")
         return
+    if "--list-themes" in argv:
+        from .theme import THEMES
+
+        print("available themes: " + ", ".join(THEMES.keys()))
+        return
     if "--help" in argv or "-h" in argv:
         print("usage: snaktui [--version] [--help] [--import-run SNAK1-CODE] [--export-latest]")
         print("Snake for the terminal — run without flags to play.")
