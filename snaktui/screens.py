@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
-from textual.containers import Container, Horizontal, ScrollableContainer, Vertical
+from textual.containers import Container, Horizontal, ScrollableContainer, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Static
@@ -117,7 +117,9 @@ class MenuScreen(Screen):
         self.items: list[tuple[str, str]] = []
 
     def compose(self) -> ComposeResult:
-        with Container(id="menu-root"):
+        # VerticalScroll keeps the whole menu reachable on short terminals
+        # instead of letting the bottom rows clip off-screen.
+        with VerticalScroll(id="menu-root"):
             with Vertical(id="menu-box"):
                 yield Static(id="menu-status")
                 yield Static(id="menu-logo")
@@ -142,6 +144,17 @@ class MenuScreen(Screen):
         self._refresh_values()
         self._refresh_list()
         self._refresh_logo()
+
+    def on_resize(self, event: events.Resize) -> None:
+        # The menu text is authored at a fixed width; shrink it to fit the box
+        # on narrow terminals so rows never get clipped mid-label.
+        if self.is_mounted:
+            self._refresh_rule()
+            self._refresh_list()
+
+    def _menu_content_width(self) -> int:
+        terminal = self.app.size.width or 80
+        return max(20, min(MENU_WIDTH, terminal - 8))
 
     # -- rendering ---------------------------------------------------
     def _refresh_values(self) -> None:
@@ -211,7 +224,7 @@ class MenuScreen(Screen):
         palette = app_of(self).palette
         rule = Text()
         rule.append("◆", style=palette.frame_dim)
-        span = MENU_WIDTH - 2
+        span = self._menu_content_width() - 2
         position = int((span - 3) * abs(math.sin(self._time * 0.9)))
         for index in range(span):
             if position <= index < position + 3:
@@ -227,8 +240,8 @@ class MenuScreen(Screen):
     def _refresh_list(self) -> None:
         palette = app_of(self).palette
         lines: list[Text] = []
-        label_width = 27
         value_width = 12
+        label_width = max(10, self._menu_content_width() - 3 - value_width)
         for position, (label, value) in enumerate(self.items):
             selected = position == self.index
             background = blend(palette.bg_a, palette.accent, 0.24 if selected else 0.0)
@@ -709,7 +722,7 @@ class GameOverScreen(Screen):
         )
 
     def compose(self) -> ComposeResult:
-        with Container(classes="modal-root"):
+        with VerticalScroll(classes="modal-root"):
             with Vertical(classes="modal-box gameover-box"):
                 yield Static(id="gameover-title")
                 yield Static(id="gameover-reason")
@@ -837,7 +850,7 @@ class SettingsScreen(ModalScreen):
         self.message = ""
 
     def compose(self) -> ComposeResult:
-        with Container(classes="modal-root"):
+        with VerticalScroll(classes="modal-root"):
             with Vertical(classes="modal-box settings-box"):
                 yield Static(id="settings-title")
                 yield Static(id="settings-list")
@@ -1220,7 +1233,7 @@ class HighScoresScreen(ModalScreen):
         self.store = store
 
     def compose(self) -> ComposeResult:
-        with Container(classes="modal-root"):
+        with VerticalScroll(classes="modal-root"):
             with Vertical(classes="modal-box scores-box"):
                 yield Static(id="scores-title")
                 yield Static(id="scores-table")
