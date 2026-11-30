@@ -9,33 +9,11 @@
 }
 
 body::before,
-body::after {
-  content: "";
-  position: fixed;
-  pointer-events: none;
-  z-index: 0;
-}
 
-body::before {
-  inset: -25%;
-  background:
-    radial-gradient(circle at 20% 30%, var(--family-glow) 0, transparent 36%),
-    radial-gradient(circle at 80% 68%, var(--family-glow2) 0, transparent 38%);
-  filter: blur(58px);
-  opacity: .18;
-  animation: family-float 18s ease-in-out infinite alternate;
-}
 
-body::after {
-  inset: 0;
-  opacity: .12;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, .14) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, .14) 1px, transparent 1px);
-  background-size: 52px 52px;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 20%, #000 0, transparent 76%);
-  mask-image: radial-gradient(ellipse at 50% 20%, #000 0, transparent 76%);
-}
+
+
+
 
 main {
   position: relative;
@@ -85,6 +63,6 @@ pre.has-copy {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
+  
   .reveal { opacity: 1; transform: none; transition: none; }
 }
