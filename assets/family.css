@@ -1,19 +1,10 @@
 :root {
-  --family-glow: var(--a, var(--green, #61d7ff));
-  --family-glow2: var(--a2, var(--cyan, #ff5bd6));
+  
+  
 }
 
-@keyframes family-float {
-  from { transform: translate3d(-2%, -1%, 0) scale(1); }
-  to { transform: translate3d(3%, 2%, 0) scale(1.07); }
+to { transform: translate3d(3%, 2%, 0) scale(1.07); }
 }
-
-body::before,
-
-
-
-
-
 
 main {
   position: relative;
@@ -58,7 +49,7 @@ pre.has-copy {
 }
 
 :focus-visible {
-  outline: 2px solid var(--family-glow);
+  outline: 2px solid var(--a, #7bd88f);
   outline-offset: 3px;
 }
 
