@@ -9,14 +9,20 @@
 <meta name="theme-color" content="#0C1F17">
 <link rel="canonical" href="https://mark44928.github.io/SnakTUI/">
 <style>
-  body { font-family: ui-monospace, monospace; max-width: 640px; margin: 0 auto; padding: 2rem 1rem; background: #0C1F17; color: #C9E4CE; line-height: 1.6; }
-  h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
-  h2 { font-size: 1rem; margin-top: 1.5rem; }
-  p, li { color: #9fc4ad; }
-  a { color: #7BD88F; }
-  pre { background: #08130d; padding: 0.8rem; overflow-x: auto; font-size: 0.85rem; }
-  hr { border: 0; border-top: 1px solid #1b3a2a; margin: 1.5rem 0; }
-  footer { color: #558b2f; font-size: 0.8rem; margin-top: 2rem; }
+:root{--bg:#f7f8fa;--card:#ffffff;--fg:#11151c;--muted:#5b6472;--accent:#4f46e5;--line:#e6e8ec}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;max-width:720px;margin:0 auto;padding:3rem 1.25rem;background:var(--bg);color:var(--fg);line-height:1.65;-webkit-font-smoothing:antialiased}
+h1{font-size:2rem;font-weight:700;margin:0 0 .5rem;letter-spacing:-.02em}
+h2{font-size:1.1rem;font-weight:600;margin:2rem 0 .75rem}
+p,li{color:var(--muted)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;overflow-x:auto;font-size:.85rem;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+code{background:#eef0f4;padding:.1em .35em;border-radius:5px;font-size:.9em}
+hr{border:0;border-top:1px solid var(--line);margin:2rem 0}
+ul{padding-left:1.25rem}
+footer{color:var(--muted);font-size:.85rem;margin-top:3rem}
+img{max-width:100%}
 </style>
 </head>
 <body>
