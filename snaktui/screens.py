@@ -37,6 +37,12 @@ if TYPE_CHECKING:
     from .app import SnakTUI
 
 MENU_WIDTH = 42
+# HUD layout breakpoints (terminal width in columns) — were bare magic numbers.
+HUD_SHOW_LOGO = 64  # at/above this width, show the SNAKTUI wordmark
+HUD_SHOW_TIME = 72  # at/above this width, show the elapsed-time stat
+HUD_SHOW_LEVEL_BAR = 80  # at/above this width, show the next-level bar
+HUD_HINTS_COMPACT = 60  # below this width, show the compact hint set
+HUD_HINTS_FULL = 90  # at/above this width, show the full hint set
 LOGO = (
     " █▀▀ █▄ █ ▄▀█ █▄▀ ▀█▀ █ █ █",
     " ▄██ █ ▀█ █▀█ █ █  █  █▀█ █",
@@ -465,7 +471,7 @@ class GameScreen(Screen):
         hint = self.query_one("#hint", Static)
 
         line_one = Text()
-        if width >= 64:
+        if width >= HUD_SHOW_LOGO:
             line_one.append("◆ ", style=f"bold {palette.accent}")
             line_one.append("SNAKTUI", style=f"bold {palette.accent2}")
             line_one.append("   ", style="")
@@ -475,7 +481,7 @@ class GameScreen(Screen):
             ("LVL", f"{game.level:02d}"),
             ("LEN", f"{game.length:02d}"),
         ]
-        if width >= 72:
+        if width >= HUD_SHOW_TIME:
             stats.append(("TIME", format_time(game.elapsed)))
         for label, value in stats:
             line_one.append(f"{label} ", style=palette.dim)
@@ -490,7 +496,7 @@ class GameScreen(Screen):
             line_two.append_text(self._combo_bar(palette, width=10))
             line_two.append("  ", style="")
         # Level progress: a small bar toward the next level (v1.1.0)
-        if width >= 80:
+        if width >= HUD_SHOW_LEVEL_BAR:
             line_two.append("NEXT ", style=palette.dim)
             line_two.append_text(self._level_bar(palette, width=8))
             line_two.append("  ", style="")
@@ -525,13 +531,13 @@ class GameScreen(Screen):
             sidebar.update(self._last_sidebar)
 
         hint_text = Text()
-        if width < 60:
+        if width < HUD_HINTS_COMPACT:
             hints = [
                 ("WASD", "move"),
                 ("SPACE", "pause"),
                 ("Q", "menu"),
             ]
-        elif width < 90:
+        elif width < HUD_HINTS_FULL:
             hints = [
                 ("↑↓←→", "move"),
                 ("SPACE", "pause"),
