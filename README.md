@@ -20,6 +20,12 @@ persistent local leaderboard — all rendered in pure Unicode blocks. The termin
 
 ![SnakTUI main menu](docs/menu.png)
 
+<!-- screenshots -->
+
+## Screenshots
+
+![SnakTUI docs (live site)](docs/screenshot-web.png)
+
 ## Contents
 
 - [Browser mode](#browser-mode-real-textual-app)
