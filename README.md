@@ -20,12 +20,6 @@ persistent local leaderboard — all rendered in pure Unicode blocks. The termin
 
 ![SnakTUI main menu](docs/menu.png)
 
-<!-- screenshots -->
-
-## Screenshots
-
-![SnakTUI docs (live site)](docs/screenshot-web.png)
-
 ## Contents
 
 - [Browser mode](#browser-mode-real-textual-app)
@@ -330,7 +324,6 @@ work over SSH and in CI without a TTY.
 
 PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). All contributors follow
 the [Code of Conduct](CODE_OF_CONDUCT.md).
-
 
 ## 🛠️ More from Mark44928
 
