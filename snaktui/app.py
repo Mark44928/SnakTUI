@@ -9,7 +9,7 @@ from textual.binding import Binding
 from textual.theme import Theme
 
 from .game import Game
-from .models import DIFFICULTIES, GameConfig, RunStats, daily_seed
+from .models import DIFFICULTIES, SPRINT_SECONDS, GameConfig, RunStats, daily_seed
 from .screens import GameScreen, MenuScreen
 from .storage import GhostRun, Store, entry_from_share_code, make_entry, make_share_code
 from .theme import THEMES, Palette, blend, get_palette
@@ -61,10 +61,13 @@ class SnakTUI(App):
         Binding("ctrl+c", "quit_app", "Quit", priority=True, show=False),
     ]
 
-    def __init__(self, store: Store | None = None) -> None:
+    def __init__(self, store: Store | None = None, maze: bool = False, sprint: bool = False) -> None:
         super().__init__()
         self.store = store or Store()
         self.settings = self.store.settings
+        # CLI overrides (--maze / --sprint); off unless asked for on the command line.
+        self.maze_flag = maze
+        self.sprint_flag = sprint
 
     @property
     def palette(self) -> Palette:
@@ -79,13 +82,16 @@ class SnakTUI(App):
     # ------------------------------------------------------------------
     # Screen navigation
     # ------------------------------------------------------------------
-    def new_game(self, daily: bool = False) -> None:
-        self.switch_screen(GameScreen(self.build_config(daily=daily), self.store))
+    def new_game(self, daily: bool = False, sprint: bool = False) -> None:
+        # The --sprint flag times every menu-started run; Daily keeps its fixed
+        # format (like its forced Classic difficulty and walls).
+        timed = sprint or (self.sprint_flag and not daily)
+        self.switch_screen(GameScreen(self.build_config(daily=daily, sprint=timed), self.store))
 
     def show_menu(self) -> None:
         self.switch_screen(MenuScreen())
 
-    def build_config(self, daily: bool = False) -> GameConfig:
+    def build_config(self, daily: bool = False, sprint: bool = False) -> GameConfig:
         width, height = self.size.width, self.size.height
         if width <= 0 or height <= 0:
             width, height = 80, 24
@@ -111,6 +117,8 @@ class SnakTUI(App):
             sound=self.settings.sound,
             seed=daily_seed() if daily else None,
             daily=daily,
+            maze=False if daily else (self.maze_flag or self.settings.maze),
+            sprint_seconds=SPRINT_SECONDS if sprint else None,
         )
 
     # ------------------------------------------------------------------
@@ -155,6 +163,9 @@ class SnakTUI(App):
         self.exit()
 
 
+USAGE = "usage: snaktui [--version] [--maze] [--sprint] [--help] [--import-run SNAK1-CODE] [--export-latest]"
+
+
 def main() -> None:
     argv = sys.argv[1:]
     if "--import-run" in argv:
@@ -188,16 +199,22 @@ def main() -> None:
         print("available themes: " + ", ".join(THEMES.keys()))
         return
     if "--help" in argv or "-h" in argv:
-        print("usage: snaktui [--version] [--help] [--import-run SNAK1-CODE] [--export-latest]")
+        print(USAGE)
         print("Snake for the terminal — run without flags to play.")
+        print("  --maze    lay maze walls in the arena (also a Settings toggle)")
+        print("  --sprint  make runs from the menu 60-second timed Sprints")
         return
     if "--snack" in argv:
         print("  ~>  ~>  ~>  ~>  @")
         print("  no apples were harmed in the making of this shell")
         return
-    unknown = [arg for arg in argv if arg.startswith("-")]
+    unknown = [
+        arg
+        for arg in argv
+        if arg.startswith("-") and arg not in ("--maze", "--sprint")
+    ]
     if unknown:
         print(f"snaktui: unknown option: {unknown[0]}", file=sys.stderr)
-        print("usage: snaktui [--version] [--help] [--import-run SNAK1-CODE] [--export-latest]", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         sys.exit(2)
-    SnakTUI().run()
+    SnakTUI(maze="--maze" in argv, sprint="--sprint" in argv).run()

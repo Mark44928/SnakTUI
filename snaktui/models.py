@@ -180,6 +180,9 @@ DIFFICULTIES: dict[str, Difficulty] = {
 
 DIFFICULTY_ORDER = ("chill", "classic", "insane")
 
+# Length of a Sprint-mode run, in seconds of gameplay (after the ready count).
+SPRINT_SECONDS = 60.0
+
 
 def daily_seed() -> int:
     """Stable seed for today's challenge (local calendar date)."""
@@ -223,6 +226,8 @@ class GameConfig:
     sound: bool = True
     seed: int | None = None
     daily: bool = False
+    maze: bool = False
+    sprint_seconds: float | None = None
 
 
 @dataclass(slots=True)
@@ -268,3 +273,16 @@ class RunStats:
     new_high_score: bool = False
     daily: bool = False
     seed: int | None = None
+    mode: str = ""
+
+    @property
+    def sprint(self) -> bool:
+        """True when this run was a timed Sprint (mode tag from the arena)."""
+
+        return "SPRINT" in self.mode
+
+    @property
+    def maze(self) -> bool:
+        """True when this run had maze walls."""
+
+        return "MAZE" in self.mode

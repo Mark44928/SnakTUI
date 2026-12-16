@@ -22,6 +22,7 @@ from .game import LEVEL_EVERY, Game
 from .models import (
     DIFFICULTIES,
     DIFFICULTY_ORDER,
+    SPRINT_SECONDS,
     Direction,
     EventKind,
     FoodKind,
@@ -70,6 +71,20 @@ def format_time(seconds: float) -> str:
     minutes = int(seconds) // 60
     secs = int(seconds) % 60
     return f"{minutes:02d}:{secs:02d}"
+
+
+def swipe_direction(dx: int, dy: int) -> Direction | None:
+    """Map a drag delta to a turn. Pure (no Textual) so it stays testable.
+
+    A sub-2-cell wobble is touch jitter, not a steer; the dominant axis wins
+    so diagonal drags still commit to one direction.
+    """
+
+    if max(abs(dx), abs(dy)) < 2:
+        return None
+    if abs(dx) >= abs(dy):
+        return Direction.RIGHT if dx > 0 else Direction.LEFT
+    return Direction.DOWN if dy > 0 else Direction.UP
 
 
 def app_of(screen: Screen) -> SnakTUI:
@@ -171,6 +186,7 @@ class MenuScreen(Screen):
         self.items = [
             ("PLAY", ""),
             ("DAILY CHALLENGE", daily_label()),
+            ("SPRINT", f"{SPRINT_SECONDS:.0f}s"),
             ("DIFFICULTY", difficulty.label),
             ("THEME", palette.label),
             ("SETTINGS", f"wrap {'on' if app.settings.wrap else 'off'}"),
@@ -183,7 +199,7 @@ class MenuScreen(Screen):
         status.append("BEST ", style=palette.dim)
         status.append(f"{high:,}", style=f"bold {palette.golden}")
         status.append("   ·   ", style=palette.frame_dim)
-        status.append(f"RUNS {len(app.store.scores)}", style=palette.text)
+        status.append(f"RUNS {app.store.total_runs}", style=palette.text)
         status.append("   ·   ", style=palette.frame_dim)
         status.append(difficulty.label.upper(), style=f"bold {palette.accent2}")
         status.append("   ·   ", style=palette.frame_dim)
@@ -302,6 +318,8 @@ class MenuScreen(Screen):
             app_of(self).new_game()
         elif item == "DAILY CHALLENGE":
             app_of(self).new_game(daily=True)
+        elif item == "SPRINT":
+            app_of(self).new_game(sprint=True)
         elif item == "DIFFICULTY":
             self._cycle_difficulty()
         elif item == "THEME":
@@ -365,6 +383,8 @@ class GameScreen(Screen):
         self.game = Game(config)
         self.ghost = store.matching_ghost(config)
         self.palette: Palette | None = None
+        # (button, screen_x, screen_y) of the press that began a drag/swipe.
+        self._drag_start: tuple[int, int, int] | None = None
         self._timer = None
         self._last_tick = 0.0
         self._hud_acc = 0.0
@@ -390,7 +410,7 @@ class GameScreen(Screen):
 
     def on_mount(self) -> None:
         self._last_tick = time.monotonic()
-        self._update_hud(force=True)
+        self._update_hud()
         self._timer = self.set_interval(1 / 20, self._tick)
         if self.app.size.width < 34 or self.app.size.height < 14:
             self.app.notify("Terminal is small — resize for the full arena", timeout=3)
@@ -405,10 +425,10 @@ class GameScreen(Screen):
             mounted = Static(id="sidebar")
             mounted.styles.height = self.game.height + 2
             body.mount(mounted)
-            self._update_hud(force=True)
+            self._update_hud()
         elif not show_sidebar and sidebar is not None:
             sidebar.remove()
-            self._update_hud(force=True)
+            self._update_hud()
 
     def on_unmount(self) -> None:
         if self._timer is not None:
@@ -424,8 +444,8 @@ class GameScreen(Screen):
             return
 
         game.update(dt)
-        events = game.drain_events()
-        for event in events:
+        game_events = game.drain_events()
+        for event in game_events:
             self._handle_event(event)
         if self._board is not None:
             self._board.refresh()
@@ -440,8 +460,8 @@ class GameScreen(Screen):
         if self._finish_at is not None and now >= self._finish_at:
             self._finish_run()
 
-    def _handle_event(self, event: object) -> None:
-        if not self.config.sound or not isinstance(event, EventKind):
+    def _handle_event(self, event: EventKind) -> None:
+        if not self.config.sound:
             return
         if event in (EventKind.GOLDEN, EventKind.POWER, EventKind.LEVEL, EventKind.DEATH):
             with contextlib.suppress(Exception):
@@ -460,7 +480,7 @@ class GameScreen(Screen):
         self.app.switch_screen(GameOverScreen(stats))
 
     # -- rendering ---------------------------------------------------
-    def _update_hud(self, force: bool = False) -> None:
+    def _update_hud(self) -> None:
         if not self.is_mounted:
             return
         palette = self.palette or app_of(self).palette
@@ -480,6 +500,7 @@ class GameScreen(Screen):
             ("BEST", f"{max(self.store.high_score, game.score):,}"),
             ("LVL", f"{game.level:02d}"),
             ("LEN", f"{game.length:02d}"),
+            ("SPD", f"{game.current_speed:.0f}"),
         ]
         if width >= HUD_SHOW_TIME:
             stats.append(("TIME", format_time(game.elapsed)))
@@ -508,8 +529,13 @@ class GameScreen(Screen):
         flags = []
         if self.config.daily:
             flags.append("DAILY")
+        if self.config.maze:
+            flags.append("MAZE")
+        if game.sprint:
+            flags.append(f"SPRINT {format_time(game.sprint_remaining)}")
         flags.append("WRAP" if self.config.wrap else "WALLS")
-        if self.config.obstacles:
+        if self.config.obstacles or self.config.maze:
+            # Maze walls are hazards too — never advertise a walled run "safe".
             flags.append("HAZ")
         if self.ghost is not None:
             flags.append("GHOST")
@@ -598,6 +624,7 @@ class GameScreen(Screen):
             ("BODY", f"{game.length}"),
             ("TIME", format_time(game.elapsed)),
             ("PACE", f"{rate:.1f}/min"),
+            ("SPEED", f"{game.base_speed:.1f}→{game.current_speed:.1f}/s"),
             ("PB", pb),
         ):
             text.append_text(label_value(label, value, palette))
@@ -630,8 +657,12 @@ class GameScreen(Screen):
         text.append("\n")
         text.append("MODE  ", style=f"bold {palette.accent}")
         mode = "wrap" if self.config.wrap else "walls"
-        mode += " · haz" if self.config.obstacles else " · safe"
+        mode += " · haz" if (self.config.obstacles or self.config.maze) else " · safe"
         mode += " · grid" if self.config.grid else ""
+        if self.config.maze:
+            mode += " · maze"
+        if game.sprint:
+            mode += " · sprint"
         text.append(mode + "\n", style=palette.text)
         text.append("SOUND ", style=f"bold {palette.accent}")
         text.append(
@@ -673,6 +704,22 @@ class GameScreen(Screen):
         except NoMatches:
             return None
 
+    # -- touch / mouse steering (Termux taps) -----------------------
+    # Textual has no touch/pan events: a swipe arrives as MouseDown then
+    # MouseUp. Coordinates are kept in screen space because event.x/y are
+    # relative to whichever widget sits under the cursor, which can differ
+    # between press and release.
+    def on_mouse_down(self, event: events.MouseDown) -> None:
+        self._drag_start = (event.button, event.screen_x, event.screen_y)
+
+    def on_mouse_up(self, event: events.MouseUp) -> None:
+        start, self._drag_start = self._drag_start, None
+        if start is None or start[0] != event.button:
+            return
+        direction = swipe_direction(event.screen_x - start[1], event.screen_y - start[2])
+        if direction is not None and self.game.turn(direction):
+            event.stop()
+
     # -- input & actions --------------------------------------------
     def on_key(self, event: events.Key) -> None:
         mapping = {
@@ -692,7 +739,7 @@ class GameScreen(Screen):
 
     def action_toggle_pause(self) -> None:
         status = self.game.toggle_pause()
-        self._update_hud(force=True)
+        self._update_hud()
         if self._board is not None:
             self._board.refresh()
         if status is GameStatus.PAUSED:
@@ -706,13 +753,17 @@ class GameScreen(Screen):
     def action_restart_run(self) -> None:
         if self.game.game_over and not self._finished:
             self._persist_run()
-        app_of(self).new_game(daily=self.config.daily)
+        # Restart must keep the run's format: same Daily seed, same Sprint clock.
+        app_of(self).new_game(
+            daily=self.config.daily,
+            sprint=self.config.sprint_seconds is not None,
+        )
 
     def action_toggle_sound(self) -> None:
         app = app_of(self)
         app.apply_settings(sound=not app.settings.sound)
         self.config = replace(self.config, sound=app.settings.sound)
-        self._update_hud(force=True)
+        self._update_hud()
 
 
 class GameOverScreen(Screen):
@@ -753,6 +804,7 @@ class GameOverScreen(Screen):
         self.query_one("#gameover-reason", Static).update(reason)
 
         body = Text()
+        pace = stats.food_eaten / (stats.elapsed / 60) if stats.elapsed >= 1 else 0.0
         rows = [
             ("SCORE", f"{stats.score:,}"),
             ("PERSONAL BEST", f"{stats.best:,}"),
@@ -761,10 +813,18 @@ class GameOverScreen(Screen):
             ("FOOD EATEN", str(stats.food_eaten)),
             ("MAX COMBO", f"x{stats.max_combo}"),
             ("TIME", format_time(stats.elapsed)),
+            ("PACE", f"{pace:.1f}/min"),
             ("DIFFICULTY", stats.difficulty),
+            ("THEME", stats.theme),
         ]
+        # One MODE row for every tagged run type: Daily, Maze, Sprint.
+        mode_parts = ["DAILY"] if stats.daily else []
+        if stats.mode:
+            mode_parts.append(stats.mode)
+        if mode_parts:
+            rows.append(("MODE", " · ".join(mode_parts)))
         if stats.daily:
-            rows.extend((("MODE", "DAILY"), ("SEED", str(stats.seed))))
+            rows.append(("SEED", str(stats.seed)))
         width = 22
         for label, value in rows:
             body.append(f"{label:<14}", style=palette.dim)
@@ -816,7 +876,7 @@ class GameOverScreen(Screen):
     def activate(self) -> None:
         app = app_of(self)
         if self.index == 0:
-            app.new_game(daily=self.stats.daily)
+            app.new_game(daily=self.stats.daily, sprint=self.stats.sprint)
         elif self.index == 1:
             self.app.push_screen(HighScoresScreen(app.store))
         else:
@@ -833,7 +893,7 @@ class GameOverScreen(Screen):
         elif key in ("enter", "space"):
             self.activate()
         elif key == "r":
-            app_of(self).new_game(daily=self.stats.daily)
+            app_of(self).new_game(daily=self.stats.daily, sprint=self.stats.sprint)
         elif key == "c":
             self.app.copy_to_clipboard(self.share_code)
             self.app.notify("Run code copied", timeout=2)
@@ -878,6 +938,7 @@ class SettingsScreen(ModalScreen):
             ("Difficulty", difficulty.label),
             ("Wrap walls", "on" if settings.wrap else "off"),
             ("Hazards", "on" if settings.obstacles else "off"),
+            ("Maze walls", "on" if settings.maze else "off"),
             ("Grid", "on" if settings.grid else "off"),
             ("Sound", "on" if settings.sound else "off"),
             ("Low graphics", "on" if settings.low_gfx else "off"),
@@ -955,6 +1016,8 @@ class SettingsScreen(ModalScreen):
             app.apply_settings(wrap=not app.settings.wrap)
         elif label == "Hazards":
             app.apply_settings(obstacles=not app.settings.obstacles)
+        elif label == "Maze walls":
+            app.apply_settings(maze=not app.settings.maze)
         elif label == "Grid":
             app.apply_settings(grid=not app.settings.grid)
         elif label == "Sound":
@@ -1319,6 +1382,7 @@ class HelpScreen(ModalScreen):
         body.append("CONTROLS\n", style=f"bold {palette.accent}")
         controls = (
             ("↑ ↓ ← → / WASD", "steer the snake"),
+            ("DRAG / SWIPE", "steer on touch screens"),
             ("SPACE / P / ESC", "pause & resume"),
             ("R", "restart the run"),
             ("M", "toggle sound"),
@@ -1344,6 +1408,17 @@ class HelpScreen(ModalScreen):
             "Eat fast to build combos — the multiplier caps at x5.",
             "Level up every 4 apples. Golden food is rare and worth +50.",
             "Speed / Slow / Ghost / Frenzy / Magnet grant timed effects; Ghost phases through walls.",
+        ):
+            body.append(f"  · {line}\n", style=palette.dim)
+
+        body.append("\nGAME MODES\n", style=f"bold {palette.accent}")
+        for line in (
+            "Maze walls (Settings) carve short wall clusters into the arena.",
+            "Walls never touch the border ring and never seal a region off,",
+            "so every apple stays reachable. The HUD tags the run MAZE.",
+            "Sprint (menu, or snaktui --sprint) is a timed run: the clock",
+            "burns only while playing, and hitting zero clears the run.",
+            "On touch screens, drag or swipe anywhere to steer.",
         ):
             body.append(f"  · {line}\n", style=palette.dim)
         self.query_one("#help-body", Static).update(body)

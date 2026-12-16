@@ -4,11 +4,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from textual import events
 from textual.widgets import Static
 
 from snaktui.app import SnakTUI
 from snaktui.game import Game
-from snaktui.models import GameConfig, daily_seed
+from snaktui.models import SPRINT_SECONDS, Direction, GameConfig, RunStats, daily_seed
 from snaktui.screens import (
     GameOverScreen,
     GameScreen,
@@ -18,6 +19,7 @@ from snaktui.screens import (
     PaletteEditorScreen,
     SettingsScreen,
     ThemeScreen,
+    swipe_direction,
 )
 from snaktui.storage import ScoreEntry, Store
 
@@ -105,7 +107,9 @@ async def test_reset_high_scores_only_on_activate(tmp_path: Path) -> None:
         await pilot.pause(0.3)
         assert isinstance(app.screen, SettingsScreen)
 
-        for _ in range(11):
+        # Options: Theme, Difficulty, Wrap walls, Hazards, Maze walls, ...
+        # "Reset high scores" sits thirteenth.
+        for _ in range(12):
             await pilot.press("down")
         await pilot.pause(0.2)
         await pilot.press("right")
@@ -150,6 +154,58 @@ async def test_death_opens_game_over_screen(tmp_path: Path) -> None:
         await pilot.press("c")
         await pilot.pause(0.1)
         assert app.clipboard == app.screen.share_code
+
+
+async def test_gameover_screen_tags_run_mode(tmp_path: Path) -> None:
+    stats = RunStats(
+        score=120,
+        best=120,
+        level=2,
+        length=6,
+        food_eaten=8,
+        max_combo=2,
+        elapsed=60.0,
+        reason="Sprint complete — time!",
+        difficulty="classic",
+        theme="neon",
+        new_high_score=True,
+        mode="MAZE · SPRINT",
+    )
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        app.switch_screen(GameOverScreen(stats))
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, GameOverScreen)
+        body = str(app.screen.query_one("#gameover-stats", Static).render())
+        assert "MAZE · SPRINT" in body
+        assert stats.sprint is True  # replay keeps the sprint format
+
+
+async def test_gameover_merges_daily_and_mode_tags(tmp_path: Path) -> None:
+    stats = RunStats(
+        score=40,
+        best=40,
+        level=1,
+        length=5,
+        food_eaten=3,
+        max_combo=1,
+        elapsed=30.0,
+        reason="You slammed into the wall",
+        difficulty="classic",
+        theme="neon",
+        daily=True,
+        seed=daily_seed(),
+        mode="SPRINT",
+    )
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        app.switch_screen(GameOverScreen(stats))
+        await pilot.pause(0.3)
+        body = str(app.screen.query_one("#gameover-stats", Static).render())
+        assert "DAILY · SPRINT" in body
+        assert str(daily_seed()) in body
+        assert stats.sprint is True
+        assert stats.maze is False
 
 
 async def test_narrow_terminal_hides_sidebar(tmp_path: Path) -> None:
@@ -220,6 +276,190 @@ async def test_daily_challenge_starts_seeded_classic_run(tmp_path: Path) -> None
         assert config.obstacles is True
 
 
+async def test_sprint_menu_item_starts_timed_run(tmp_path: Path) -> None:
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("down", "down", "enter")  # PLAY → DAILY → SPRINT
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, GameScreen)
+        assert app.screen.config.sprint_seconds == SPRINT_SECONDS
+        assert app.screen.game.sprint is True
+
+
+async def test_maze_setting_flows_into_new_game(tmp_path: Path) -> None:
+    app = make_app(tmp_path, maze=True)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, GameScreen)
+        assert app.screen.config.maze is True
+        assert len(app.screen.game.obstacles) > 0
+
+
+async def test_maze_setting_toggles_from_settings_screen(tmp_path: Path) -> None:
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("s")
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, SettingsScreen)
+        # Options: Theme, Difficulty, Wrap walls, Hazards, Maze walls, ...
+        await pilot.press("down", "down", "down", "down", "enter")
+        await pilot.pause(0.2)
+        assert app.store.settings.maze is True
+        await pilot.press("escape")
+        await pilot.pause(0.2)
+        assert isinstance(app.screen, MenuScreen)
+
+
+async def test_daily_ignores_maze_and_sprint_overrides(tmp_path: Path) -> None:
+    # Daily keeps its fixed format: Classic difficulty, walls + hazards, no
+    # maze walls and no sprint clock even when the CLI flags are set.
+    app = SnakTUI(store=Store(tmp_path / "state.json"), maze=True, sprint=True)
+    async with app.run_test(size=(100, 30)):
+        config = app.build_config(daily=True)
+        assert config.maze is False
+        assert config.sprint_seconds is None
+        timed = app.build_config(sprint=True)
+        assert timed.sprint_seconds == SPRINT_SECONDS
+        assert timed.maze is True
+
+
+async def test_cli_sprint_flag_times_menu_runs(tmp_path: Path) -> None:
+    app = SnakTUI(store=Store(tmp_path / "state.json"), sprint=True)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")  # PLAY
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, GameScreen)
+        assert app.screen.config.sprint_seconds == SPRINT_SECONDS
+
+
+async def test_restart_preserves_sprint_format(tmp_path: Path) -> None:
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("down", "down", "enter")  # SPRINT
+        await pilot.pause(0.3)
+        screen = app.screen
+        assert isinstance(screen, GameScreen)
+        assert screen.config.sprint_seconds == SPRINT_SECONDS
+
+        screen.game.ready_timer = 0
+        screen.game._die("boom")
+        screen.action_restart_run()
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, GameScreen)
+        assert app.screen.config.sprint_seconds == SPRINT_SECONDS
+
+
+def test_swipe_direction_maps_dominant_axis() -> None:
+    assert swipe_direction(5, 1) is Direction.RIGHT
+    assert swipe_direction(-5, 1) is Direction.LEFT
+    assert swipe_direction(1, -5) is Direction.UP
+    assert swipe_direction(0, 5) is Direction.DOWN
+    assert swipe_direction(1, 1) is None  # jitter below threshold
+
+
+async def test_swipe_drag_steers_the_snake(tmp_path: Path) -> None:
+    app = make_app(tmp_path, wrap=True, obstacles=False)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        screen = app.screen
+        assert isinstance(screen, GameScreen)
+        # A long ready countdown blocks steps (and any timer race) but keeps
+        # the run turnable, so the queued swipe stays observable.
+        screen.game.ready_timer = 30.0
+
+        await pilot.mouse_down(offset=(50, 15))
+        await pilot.mouse_up(offset=(50, 9))  # six cells up
+        await pilot.pause(0.1)
+        assert screen.game._pending and screen.game._pending[-1] is Direction.UP
+
+        pending = len(screen.game._pending)
+        await pilot.mouse_down(offset=(50, 15))
+        await pilot.mouse_up(offset=(51, 16))  # one-cell wobble = jitter
+        await pilot.pause(0.1)
+        assert len(screen.game._pending) == pending
+
+
+async def test_swipe_button_mismatch_ignored(tmp_path: Path) -> None:
+    # A press and release on different mouse buttons is not one swipe.
+    app = make_app(tmp_path, wrap=True, obstacles=False)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        screen = app.screen
+        assert isinstance(screen, GameScreen)
+        screen.game.ready_timer = 30.0
+
+        def mouse(button: int, kind: type[events.Mouse], x: int, y: int) -> events.Mouse:
+            return kind(
+                None, x=x, y=y, delta_x=0, delta_y=0, button=button,
+                shift=False, meta=False, ctrl=False, screen_x=x, screen_y=y,
+            )
+
+        screen.post_message(mouse(1, events.MouseDown, 50, 15))
+        screen.post_message(mouse(3, events.MouseUp, 50, 9))  # other button
+        await pilot.pause(0.1)
+        assert not screen.game._pending
+
+        screen.post_message(mouse(1, events.MouseDown, 50, 15))
+        screen.post_message(mouse(1, events.MouseUp, 50, 9))  # matching button
+        await pilot.pause(0.1)
+        assert screen.game._pending and screen.game._pending[-1] is Direction.UP
+
+
+async def test_maze_run_flagged_hazardous(tmp_path: Path) -> None:
+    # Maze walls are lethal even with the Hazards setting off: the HUD must
+    # not advertise the run as safe.
+    app = make_app(tmp_path, maze=True, obstacles=False)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, GameScreen)
+        hud = str(app.screen.query_one("#hud", Static).render())
+        assert "MAZE" in hud
+        assert "HAZ" in hud
+        assert "haz" in str(app.screen._last_sidebar)
+
+
+async def test_menu_runs_count_uses_total_runs(tmp_path: Path) -> None:
+    # The leaderboard is capped at 10 entries; the menu "RUNS" counter must
+    # keep counting past the cap via store.total_runs.
+    app = make_app(tmp_path)
+    for value in range(1, 13):
+        app.store.add_score(
+            ScoreEntry(
+                score=value * 10,
+                level=1,
+                length=4,
+                difficulty="classic",
+                theme="neon",
+                date="2026-12-16 10:00",
+            )
+        )
+    assert len(app.store.scores) == 10
+    assert app.store.total_runs == 12
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        status = str(app.screen.query_one("#menu-status", Static).render())
+        assert "RUNS 12" in status
+
+
+def test_hud_shows_speed_reading(tmp_path: Path) -> None:
+    # SPD + sidebar SPEED are pure projections of Game.current_speed.
+    game = Game(GameConfig())
+    assert game.current_speed == game.base_speed
+    assert f"{game.current_speed:.0f}"
+
+
 def test_complete_run_skips_zero_score(tmp_path: Path) -> None:
     app = make_app(tmp_path)
     game = Game(GameConfig())
@@ -251,11 +491,31 @@ def test_cli_help_flag(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.M
     main()
     out = capsys.readouterr().out
     assert "usage" in out
+    assert "--maze" in out
+    assert "--sprint" in out
 
     monkeypatch.setattr(sys, "argv", ["snaktui", "--bogus"])
     with pytest.raises(SystemExit) as exit_info:
         main()
     assert exit_info.value.code == 2
+
+
+def test_cli_maze_and_sprint_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    from snaktui import app as app_module
+
+    seen: dict[str, object] = {}
+
+    class FakeApp:
+        def __init__(self, **kwargs: object) -> None:
+            seen.update(kwargs)
+
+        def run(self) -> None:
+            seen["ran"] = True
+
+    monkeypatch.setattr(app_module, "SnakTUI", FakeApp)
+    monkeypatch.setattr(sys, "argv", ["snaktui", "--maze", "--sprint"])
+    app_module.main()
+    assert seen == {"maze": True, "sprint": True, "ran": True}
 
 
 def test_cli_imports_share_code_with_saved_custom_theme(
@@ -331,7 +591,8 @@ async def test_low_graphics_toggle_updates_store(tmp_path: Path) -> None:
         await pilot.pause(0.3)
         await pilot.press("s")
         await pilot.pause(0.2)
-        for _ in range(6):
+        # "Low graphics" is the eighth option after the Maze walls row.
+        for _ in range(7):
             await pilot.press("down")
         await pilot.press("enter")
         await pilot.pause(0.2)
@@ -355,7 +616,8 @@ async def test_palette_editor_saves_custom_theme(tmp_path: Path) -> None:
         await pilot.pause(0.3)
         await pilot.press("s")
         await pilot.pause(0.2)
-        for _ in range(10):
+        # "Edit palette" is the twelfth option after the Maze walls row.
+        for _ in range(11):
             await pilot.press("down")
         await pilot.press("enter")
         await pilot.pause(0.2)

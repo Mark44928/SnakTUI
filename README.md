@@ -54,6 +54,14 @@ persistent local leaderboard — all rendered in pure Unicode blocks. The termin
 - **Daily Challenge** — a date-seeded Classic run (fixed walls + hazards) so
   everyone gets the same arena sequence; results are tagged `DAILY` in the
   leaderboard and show the shareable seed on the results screen.
+- **Maze mode** — Settings → **Maze walls** carves short wall clusters into
+  the arena. Walls never touch the border ring and never seal a region off,
+  so every apple stays reachable; the HUD and results tag the run `MAZE`.
+- **Sprint mode** — menu → **Sprint** (or `snaktui --sprint`) races a 60-second
+  clock that burns only while playing; hitting zero clears the run. The HUD
+  counts down live and results tag the run `SPRINT`.
+- **Touch steering** — drag or swipe anywhere in the arena to steer on touch
+  screens; a sub-cell wobble is treated as jitter, not a turn.
 - **Run codes** — every game over screen includes a `SNAK1-…` code and `C`
   copies it to the terminal clipboard for sharing or later parsing.
 - **Run-code import** — `snaktui --import-run SNAK1-…` stores a shared run in
@@ -137,6 +145,7 @@ python -m snaktui
 
 If `textual` is already installed system-wide, the venv is optional —
 `python -m snaktui` works directly, and `--version` prints the release.
+`--maze` and `--sprint` start runs with those modes configured.
 You can also import a shared run code without launching the TUI:
 
 ```bash
@@ -195,6 +204,7 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/snaktui"
 | Key | Action |
 | --- | --- |
 | `↑` `↓` `←` `→` / `WASD` | Steer |
+| Drag / swipe | Steer on touch screens |
 | `Space` / `P` / `Esc` | Pause / resume |
 | `R` | Restart run |
 | `M` | Toggle sound |
@@ -217,10 +227,33 @@ carry a `DAILY` tag in the leaderboard, and the results screen shows the seed
 (`YYYYMMDD`) for sharing. Restarting or pressing **Play Again** keeps the same
 daily seed.
 
+### Maze & Sprint modes
+
+**Maze walls** (Settings toggle, or `snaktui --maze`) lays structured wall
+clusters across the arena instead of scattered hazards. Walls stay on the
+interior lattice — never on the border ring, never inside the spawn margin —
+and they are short isolated segments, so no region is ever sealed off and the
+apple always stays reachable. Level-ups stop adding random hazards while the
+maze is on; the HUD flags the run `MAZE`.
+
+**Sprint** (menu → **Sprint**, or `snaktui --sprint`) is a 60-second timed run
+on your usual arena and difficulty. The clock only burns while actually
+playing — the ready countdown and pauses freeze it — and the HUD counts it
+down live. Running out of time ends the run as a *clear*, not a death, and
+the results screen tags the mode (`MAZE`, `SPRINT`, or both). Restarting or
+pressing **Play Again** keeps the Sprint format. Daily Challenge keeps its
+fixed format: neither maze walls nor the sprint clock apply to it.
+
+On touch screens you can steer by dragging or swiping anywhere in the arena —
+the dominant axis of the drag commits to a turn, and small wobbles are
+ignored as jitter.
+
 ### Settings
 
 The header shows a live five-block swatch of the active palette (accent,
 accent2, golden, speed, danger) so you can see a theme before switching.
+**Maze walls** swaps scattered hazards for structured interior wall clusters
+(see [Maze & Sprint modes](#maze--sprint-modes)).
 **Browse themes** opens the full picker: `↑↓` previews live, `←→` jumps three,
 `Enter` applies, `Esc` restores the theme you started with.
 **Low graphics** strips the snake gradient, death flash, food pulse, halo and

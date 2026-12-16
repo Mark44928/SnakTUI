@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import random
+from collections import deque
 
 import pytest
 
 from snaktui.game import LEVEL_EVERY, Game
 from snaktui.models import (
     DIFFICULTIES,
+    SPRINT_SECONDS,
     Direction,
     EventKind,
     Food,
@@ -28,6 +30,23 @@ def make_game(**overrides: object) -> Game:
     }
     values.update(overrides)
     game = Game(GameConfig(**values), rng=random.Random(7))
+    game.ready_timer = 0
+    return game
+
+
+def make_seeded_game(seed: int, **overrides: object) -> Game:
+    """A deterministic game for reproducibility-sensitive checks (mazes)."""
+
+    values: dict[str, object] = {
+        "width": 20,
+        "height": 12,
+        "wrap": False,
+        "obstacles": True,
+        "grid": False,
+        "difficulty": DIFFICULTIES["classic"],
+    }
+    values.update(overrides)
+    game = Game(GameConfig(**values, seed=seed), rng=random.Random(seed))
     game.ready_timer = 0
     return game
 
@@ -482,3 +501,139 @@ def test_seeded_daily_run_is_reproducible() -> None:
     assert first.food == second.food
     assert first.stats(0).daily is True
     assert first.stats(0).seed == 20261116
+
+
+# ------------------------------------------------------------------
+# Maze mode
+# ------------------------------------------------------------------
+def cells_reachable_from_head(game: Game) -> set[Point]:
+    """BFS across non-wall cells starting at the head.
+
+    The snake body is deliberately not a blocker: it vacates as the run
+    proceeds, and the spawn margin already keeps walls off the body.
+    """
+
+    blocked = set(game.obstacles)
+    seen = {game.head}
+    queue = deque([game.head])
+    while queue:
+        point = queue.popleft()
+        for direction in Direction:
+            step = point.moved(direction)
+            if not (0 <= step.x < game.width and 0 <= step.y < game.height):
+                continue
+            if step in blocked or step in seen:
+                continue
+            seen.add(step)
+            queue.append(step)
+    return seen
+
+
+def test_maze_walls_stay_on_interior_cells() -> None:
+    # The border ring must stay open: walls on it could clip the wrap
+    # corridor or help seal a region off.
+    for seed in (1, 7, 42, 2026):
+        game = make_seeded_game(seed, maze=True)
+        assert game.obstacles, "maze mode placed no walls at all"
+        for point in game.obstacles:
+            assert 1 <= point.x <= game.width - 2
+            assert 1 <= point.y <= game.height - 2
+
+
+def test_maze_walls_keep_the_spawn_corridor_clear() -> None:
+    # The snake's own neighborhood and the six cells straight ahead must
+    # stay wall-free, so a fresh run is never born against a wall.
+    for seed in (1, 7, 42, 2026):
+        game = make_seeded_game(seed, maze=True)
+        clear = set(game.snake)
+        for segment in game.snake:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    clear.add(Point(segment.x + dx, segment.y + dy))
+        for step in range(1, 7):
+            clear.add(Point(game.head.x + step, game.head.y))
+        assert game.obstacles.isdisjoint(clear)
+
+
+@pytest.mark.parametrize("seed", range(1, 13))
+def test_maze_food_stays_reachable(seed: int) -> None:
+    # Walls are short isolated clusters; no seed may wall the apple in.
+    game = make_seeded_game(seed, maze=True)
+    assert game.food is not None
+    assert game.food.pos not in game.obstacles
+    assert game.food.pos in cells_reachable_from_head(game)
+
+
+def test_maze_food_stays_reachable_on_larger_arenas() -> None:
+    for seed in (3, 11):
+        game = make_seeded_game(seed, maze=True, width=40, height=20)
+        assert game.food is not None
+        assert game.food.pos in cells_reachable_from_head(game)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "seeds"),
+    [
+        (20, 12, range(100, 112)),
+        (32, 16, range(55, 67)),  # 60 sealed a pocket before the repair pass
+        (14, 9, range(200, 206)),
+    ],
+)
+def test_maze_never_seals_a_region(width: int, height: int, seeds: range) -> None:
+    # Root-cause guard for the connectivity invariant: after _build_maze the
+    # open space must be one component, so no spawn can ever land unreachable.
+    for seed in seeds:
+        game = make_seeded_game(seed, maze=True, width=width, height=height)
+        assert game.obstacles, "maze mode placed no walls at all"
+        open_cells = width * height - len(game.obstacles)
+        assert len(game._reachable_cells()) == open_cells, f"seed {seed} sealed a pocket"
+        assert game.food is not None
+        assert game.food.pos in game._reachable_cells()
+
+
+# ------------------------------------------------------------------
+# Sprint mode
+# ------------------------------------------------------------------
+def test_sprint_clock_waits_for_the_ready_countdown() -> None:
+    game = make_game(sprint_seconds=5.0)
+    game.ready_timer = 1.2
+    game.update(0.25)  # dt is capped at 0.25 per update
+    assert game.ready_timer == pytest.approx(0.95)
+    assert game.sprint_remaining == pytest.approx(5.0)
+
+
+def test_sprint_clock_freezes_while_paused() -> None:
+    game = make_game(sprint_seconds=5.0)
+    game.toggle_pause()
+    game.update(1.0)
+    assert game.sprint_remaining == pytest.approx(5.0)
+
+
+def test_sprint_clock_burns_while_playing() -> None:
+    game = make_game(sprint_seconds=5.0)
+    game.update(0.25)
+    assert game.sprint_remaining == pytest.approx(4.75)
+
+
+def test_sprint_run_ends_cleared_when_the_clock_hits_zero() -> None:
+    game = make_game(sprint_seconds=0.4)
+    game.update(0.25)
+    assert game.running is True
+    game.update(0.25)
+    assert game.game_over is True
+    assert "Sprint complete" in game.death_reason
+    assert EventKind.CLEAR in game.drain_events()
+
+
+def test_run_stats_tag_maze_and_sprint_modes() -> None:
+    game = make_game(maze=True, sprint_seconds=SPRINT_SECONDS)
+    stats = game.stats(best=0)
+    assert stats.mode == "MAZE · SPRINT"
+    assert stats.sprint is True
+    assert stats.maze is True
+
+    plain = make_game()
+    plain_stats = plain.stats(best=0)
+    assert plain_stats.mode == ""
+    assert plain_stats.sprint is False
+    assert plain_stats.maze is False

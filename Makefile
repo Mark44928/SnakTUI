@@ -3,7 +3,7 @@
 # storage.py) must stay importable without Textual — pytest covers both.
 #
 #   make run      launch the game (needs a TTY)
-#   make test     headless pytest suite (106 tests, no TTY needed)
+#   make test     headless pytest suite (148 tests, no TTY needed)
 #   make lint     ruff
 #   make check    lint + test
 #   make clean    remove caches

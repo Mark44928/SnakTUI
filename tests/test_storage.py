@@ -322,3 +322,35 @@ def test_share_code_with_unknown_theme_falls_back(tmp_path: Path) -> None:
     code = make_share_code(50, 1, 4, "classic", "custom-unknown-theme", daily=False, seed=1)
     entry = entry_from_share_code(code)
     assert entry.theme == "neon"
+
+
+def test_sanitized_tolerates_unhashable_values() -> None:
+    # A corrupted store could hold lists/dicts where strings belong; the
+    # sanitizer must fall back to defaults, never raise TypeError.
+    settings = Settings(theme=["x"], difficulty={"a": 1}, arena=123).sanitized()
+    assert settings.theme == "neon"
+    assert settings.difficulty == "classic"
+    assert settings.arena == "auto"
+
+
+def test_store_mutators_survive_unwritable_dir(tmp_path: Path) -> None:
+    # Persistence must never raise on I/O errors: with the data dir blocked
+    # by a regular file, every mutator degrades to in-memory state instead
+    # of crashing the game.
+    from dataclasses import replace
+
+    from snaktui.theme import THEMES
+
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+    store = Store(blocker / "state.json")
+
+    assert store.add_score(make_entry(10, 1, 4, "Classic", "neon")) is True
+    assert store.high_score == 10
+    store.update_settings(wrap=True)
+    assert store.settings.wrap is True
+    store.save_ghost(GhostRun(5, None, 5, 5, "classic", False, [(0.0, 1, 1)]))
+    store.save_custom_theme(replace(THEMES["neon"], key="custom-ro", label="RO"))
+    store.reset_scores()
+    store.save()
+    assert store.scores == []

@@ -18,7 +18,7 @@ SnakTUI is a terminal Snake game built with Python and Textual. The game core is
 | `snaktui/screens.py` | All screens, HUD, sidebar, modals, key handling, and rendering. |
 | `snaktui/app.py` | App shell, adaptive board sizing, screen navigation, score saving. |
 | `snaktui/styles.tcss` | Layout and color CSS. |
-| `tests/` | Pytest suite (106 tests, headless — no TTY needed), including headless Textual smoke tests. |
+| `tests/` | Pytest suite (148 tests, headless — no TTY needed), including headless Textual smoke tests. |
 | `snaktui/web.py` | Optional `textual-serve` adapter that runs the real Textual app on an external Python host. |
 
 ## Invariants
@@ -37,12 +37,17 @@ SnakTUI is a terminal Snake game built with Python and Textual. The game core is
   cover the new kind; the HUD's `NEXT` level bar (`GameScreen._level_bar`) only
   renders at width ≥ 80.
 - v1.2.0: eleven themes in `theme.py` — five hand-tuned + six real terminal
-- v1.9.0: Yellen (gold) family theme in `theme.py`; twelve built-in themes total.
-- v1.10.0: Greenit and Bluney palettes added; fourteen built-in themes total.
   schemes (Dracula, Nord, Gruvbox, Catppuccin Mocha, Tokyo Night, Solarized
   Dark) with official hex values from their upstream palettes. `THEMES` and
   `THEME_ORDER` must stay key-for-key in sync (tests assert it). Version is
   declared in `pyproject.toml` and `snaktui/__init__.py` — keep both equal.
+- Maze mode walls never seal a region off: `_build_maze` finishes with a
+  `_repair_disconnections` pass so every open cell stays reachable from the
+  head, and every spawn stays reachable for the whole run.
+- Sprint runs time 60s of gameplay (`models.SPRINT_SECONDS`); the clock burns
+  only inside `Game.update` after the ready countdown and freezes on pause.
+  `GameScreen` restart and `GameOverScreen` replay must preserve the Sprint
+  format, just like the Daily seed. Daily ignores both Maze and Sprint.
 - v1.3.0: Daily Challenge is a deterministic Classic run seeded from the local
   date (`models.daily_seed`), with walls and hazards forced on. Daily scores
   carry `ScoreEntry.daily`; `GameScreen` restart and `GameOverScreen` replay
@@ -60,6 +65,8 @@ SnakTUI is a terminal Snake game built with Python and Textual. The game core is
 - v1.8.0: optional real browser mode through `textual-serve`; it hosts the
   actual Textual app and is intentionally not a static clone. Docker/Render
   files exist only for an external always-on host.
+- v1.9.0: Yellen (gold) family theme in `theme.py`; twelve built-in themes total.
+- v1.10.0: Greenit and Bluney palettes added; fourteen built-in themes total.
 
 ## Commands (Termux)
 

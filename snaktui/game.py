@@ -65,6 +65,8 @@ class Game:
         self.effects: dict[FoodKind, float] = {}
         self.status = GameStatus.RUNNING
         self.elapsed = 0.0
+        self.sprint_total = config.sprint_seconds
+        self.sprint_remaining = config.sprint_seconds
         self.death_reason = ""
         self.events: list[EventKind] = []
         self.ready_timer = 1.2
@@ -77,7 +79,9 @@ class Game:
         self.ghost_track: list[tuple[float, int, int]] = []
         self._animation_time = 0.0
 
-        if self.config.obstacles and self.difficulty.start_obstacles:
+        if self.config.maze:
+            self._build_maze()
+        elif self.config.obstacles and self.difficulty.start_obstacles:
             self._spawn_obstacles(self.difficulty.start_obstacles)
         self.food = self._spawn_food(FoodKind.APPLE)
 
@@ -103,6 +107,12 @@ class Game:
     @property
     def game_over(self) -> bool:
         return self.status is GameStatus.GAME_OVER
+
+    @property
+    def sprint(self) -> bool:
+        """True when this run is a timed Sprint (vs an open-ended run)."""
+
+        return self.sprint_total is not None
 
     @property
     def base_speed(self) -> float:
@@ -195,6 +205,12 @@ class Game:
                 return
 
         self.elapsed += dt
+        if self.sprint_total is not None:
+            # Sprint clocks only burn while actually playing: this line sits
+            # behind the paused / ready-countdown early-returns above.
+            self.sprint_remaining = max(0.0, self.sprint_remaining - dt)
+            if self.sprint_remaining <= 0.0:
+                self._die("Sprint complete — time!", cleared=True)
         self._move_acc += dt
         steps = 0
         while self._move_acc >= self.move_interval and self.running and steps < 4:
@@ -348,7 +364,11 @@ class Game:
             self.events.append(EventKind.LEVEL)
             self._popup(Point(head.x, max(0, head.y - 1)), f"LEVEL {self.level}", "accent", 1.2)
             self._burst(head, "accent", count=16, spread=5.0)
-            if self.config.obstacles and self.level % self.difficulty.obstacle_every == 0:
+            if (
+                self.config.obstacles
+                and not self.config.maze
+                and self.level % self.difficulty.obstacle_every == 0
+            ):
                 self._spawn_obstacles(1)
 
         if self.food is None:
@@ -492,6 +512,127 @@ class Game:
         for point in self.rng.sample(cells, min(count, len(cells))):
             self.obstacles.add(point)
 
+    def _build_maze(self) -> None:
+        """Lay out structured wall clusters for maze mode.
+
+        Walls are short isolated segments on the interior lattice — never on
+        the border ring and never inside the spawn safety margin. Straight
+        clusters can occasionally close a ring around empty space, so a
+        :meth:`_repair_disconnections` pass afterwards removes any wall that
+        sealed a pocket: no region is ever cut off and food always stays
+        reachable. Walls live in ``self.obstacles``, so collision,
+        ghost-phasing and food spawning all keep working unchanged.
+        """
+
+        keep_clear: set[Point] = set(self.snake)
+        for segment in self.snake:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    keep_clear.add(Point(segment.x + dx, segment.y + dy))
+        head = self.head
+        for step in range(1, 7):
+            point = Point(head.x + step, head.y)
+            if 0 <= point.x < self.width and 0 <= point.y < self.height:
+                keep_clear.add(point)
+
+        area = self.width * self.height
+        cap = min(22, max(6, area // 36))
+        placed = 0
+        attempts = 0
+        while placed < cap and attempts < cap * 12:
+            attempts += 1
+            horizontal = self.rng.random() < 0.5
+            length = self.rng.choice((2, 3))
+            start_x = self.rng.randrange(1, self.width - 1)
+            start_y = self.rng.randrange(1, self.height - 1)
+            segment: list[Point] = []
+            ok = True
+            for index in range(length):
+                x = start_x + index if horizontal else start_x
+                y = start_y if horizontal else start_y + index
+                if not (1 <= x <= self.width - 2 and 1 <= y <= self.height - 2):
+                    ok = False
+                    break
+                point = Point(x, y)
+                if point in keep_clear or point in self.obstacles:
+                    ok = False
+                    break
+                segment.append(point)
+            if ok and segment:
+                self.obstacles.update(segment)
+                placed += 1
+        self._repair_disconnections()
+
+    def _reachable_keys(self) -> set[int]:
+        """Reachable-cell keys (``y * width + x``) from the head, walls blocked.
+
+        Int keys instead of frozen dataclasses: Point hashing in the inner
+        loop is several times slower on Termux builds, and this BFS runs
+        once per maze build plus once per repair pass.
+        """
+
+        width, height = self.width, self.height
+        walls = {point.y * width + point.x for point in self.obstacles}
+        head = self.head
+        start = head.y * width + head.x
+        seen: set[int] = {start}
+        queue: deque[int] = deque([start])
+        while queue:
+            key = queue.popleft()
+            y, x = divmod(key, width)
+            for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+                nx, ny = x + dx, y + dy
+                if not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                nkey = ny * width + nx
+                if nkey in walls or nkey in seen:
+                    continue
+                seen.add(nkey)
+                queue.append(nkey)
+        return seen
+
+    def _reachable_cells(self) -> set[Point]:
+        """Every non-wall cell connected to the head (snake body counts as open)."""
+
+        width = self.width
+        return {Point(key % width, key // width) for key in self._reachable_keys()}
+
+    def _repair_disconnections(self) -> None:
+        """Remove walls that sealed off open pockets, keeping the arena whole.
+
+        Straight clusters can accidentally ring off empty space; one BFS per
+        pass finds any pocket and drops a boundary wall until every open cell
+        is reachable from the head. Deterministic (row-major scan, no RNG) so
+        seeded mazes stay reproducible, and it only ever removes walls, so
+        the border ring and spawn margin stay clear.
+        """
+
+        width, height = self.width, self.height
+        while True:
+            seen = self._reachable_keys()
+            walls = {point.y * width + point.x for point in self.obstacles}
+            # Row-major scan keeps the choice of wall deterministic for seeds.
+            repaired = False
+            for key in range(width * height):
+                if key in walls or key in seen:
+                    continue
+                y, x = divmod(key, width)
+                for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+                    nx, ny = x + dx, y + dy
+                    if not (0 <= nx < width and 0 <= ny < height):
+                        continue
+                    nkey = ny * width + nx
+                    if nkey in walls:
+                        self.obstacles.discard(Point(nx, ny))
+                        repaired = True
+                        break
+                if repaired:
+                    break
+            if not repaired:
+                # No pockets left (a pocket always borders a wall, so this
+                # also guards against any pathological infinite loop).
+                return
+
     # ------------------------------------------------------------------
     # Effects
     # ------------------------------------------------------------------
@@ -544,6 +685,16 @@ class Game:
         self.events = []
         return events
 
+    def _mode_label(self) -> str:
+        """Short arena-mode tag for results; empty for a plain classic run."""
+
+        parts = []
+        if self.config.maze:
+            parts.append("MAZE")
+        if self.sprint:
+            parts.append("SPRINT")
+        return " · ".join(parts)
+
     def stats(self, best: int, new_high_score: bool = False) -> RunStats:
         return RunStats(
             score=self.score,
@@ -559,6 +710,7 @@ class Game:
             new_high_score=new_high_score,
             daily=self.config.daily,
             seed=self.config.seed,
+            mode=self._mode_label(),
         )
 
 

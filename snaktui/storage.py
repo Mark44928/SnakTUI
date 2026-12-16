@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime
 from pathlib import Path
 
-from .models import DIFFICULTIES
+from .models import DIFFICULTIES, GameConfig
 from .theme import THEMES, Palette, palette_from_mapping, register_theme
 
 MAX_SCORES = 10
@@ -58,6 +58,7 @@ class Settings:
     difficulty: str = "classic"
     wrap: bool = False
     obstacles: bool = True
+    maze: bool = False
     grid: bool = True
     sound: bool = True
     low_gfx: bool = False
@@ -65,15 +66,22 @@ class Settings:
     a11y: bool = False
 
     def sanitized(self) -> Settings:
-        theme = self.theme if self.theme in THEMES else "neon"
-        difficulty = self.difficulty if self.difficulty in DIFFICULTIES else "classic"
-        arena = self.arena if self.arena in ARENA_SIZES else "auto"
+        # isinstance guards first: a corrupted store could hold lists/dicts,
+        # and `unhashable in dict` raises TypeError instead of falling back.
+        theme = self.theme if isinstance(self.theme, str) and self.theme in THEMES else "neon"
+        difficulty = (
+            self.difficulty
+            if isinstance(self.difficulty, str) and self.difficulty in DIFFICULTIES
+            else "classic"
+        )
+        arena = self.arena if isinstance(self.arena, str) and self.arena in ARENA_SIZES else "auto"
         return replace(
             self,
             theme=theme,
             difficulty=difficulty,
             wrap=_strict_bool(self.wrap, False),
             obstacles=_strict_bool(self.obstacles, True),
+            maze=_strict_bool(self.maze, False),
             grid=_strict_bool(self.grid, True),
             sound=_strict_bool(self.sound, True),
             low_gfx=_strict_bool(self.low_gfx, False),
@@ -202,16 +210,40 @@ class Store:
         else:
             self.total_runs = len(self.scores)
 
+    def _acquire_lock(self):
+        """Best-effort exclusive lock; None when the data dir is unwritable.
+
+        Persistence must never raise on I/O errors (a read-only home should
+        never crash the game), so lock acquisition degrades to unlocked
+        in-memory operation instead of propagating OSError.
+        """
+
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = self.path.with_name(self.path.name + ".lock")
+            # The handle must stay open across the caller's with-block, so a
+            # context manager here would release the lock too early.
+            lock = open(lock_path, "a", encoding="utf-8")  # noqa: SIM115
+        except OSError:
+            return None
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        except OSError:
+            lock.close()
+            return None
+        return lock
+
     @contextlib.contextmanager
     def _locked(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path = self.path.with_name(self.path.name + ".lock")
-        with open(lock_path, "a", encoding="utf-8") as lock:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+        lock = self._acquire_lock()
+        try:
+            yield
+        finally:
+            if lock is not None:
+                try:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+                finally:
+                    lock.close()
 
     def _fresh(self) -> Store:
         return Store(self.path)
@@ -267,7 +299,7 @@ class Store:
             self._absorb(fresh)
         return new_best
 
-    def matching_ghost(self, config) -> GhostRun | None:
+    def matching_ghost(self, config: GameConfig) -> GhostRun | None:
         ghost = self.ghost
         if ghost is None or ghost.score <= 0:
             return None
