@@ -71,7 +71,6 @@ SnakTUI is a terminal Snake game built with Python and Textual. The game core is
 ## Commands (Termux)
 
 ```bash
-export TMPDIR=/data/data/com.termux/files/usr/tmp
 . .venv/bin/activate
 
 python -m snaktui          # run the game
