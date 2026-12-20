@@ -355,8 +355,7 @@ work over SSH and in CI without a TTY.
 
 ## Contributing
 
-PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). All contributors follow
-the [Code of Conduct](CODE_OF_CONDUCT.md).
+PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 🛠️ More from Mark44928
 
