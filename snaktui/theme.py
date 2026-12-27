@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import MISSING, dataclass
 from functools import lru_cache
 
 _HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\Z")
@@ -70,6 +70,7 @@ class Palette:
     dim: str
     danger: str
     magnet: str = "#5eead4"
+    prune: str = "#f0abfc"
 
     def role(self, role: str) -> str:
         """Resolve a semantic color role used by particles and popups.
@@ -476,10 +477,17 @@ def palette_from_mapping(raw: dict[str, object]) -> Palette | None:
     if not label:
         return None
     values: dict[str, str] = {}
-    for field_name in Palette.__dataclass_fields__:
+    for field_name, field in Palette.__dataclass_fields__.items():
         if field_name in ("key", "label"):
             continue
         value = raw.get(field_name)
+        if value is None:
+            # Optional fields (those with a default) may be absent from older
+            # saves; let the dataclass default fill them instead of discarding
+            # the whole palette. Required fields still reject a missing value.
+            if field.default is not MISSING:
+                continue
+            return None
         if not isinstance(value, str):
             return None
         try:

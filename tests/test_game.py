@@ -5,7 +5,7 @@ from collections import deque
 
 import pytest
 
-from snaktui.game import LEVEL_EVERY, Game
+from snaktui.game import LEVEL_EVERY, PRUNE_CUT, PRUNE_MIN_LENGTH, Game
 from snaktui.models import (
     DIFFICULTIES,
     SPRINT_SECONDS,
@@ -637,3 +637,55 @@ def test_run_stats_tag_maze_and_sprint_modes() -> None:
     assert plain_stats.mode == ""
     assert plain_stats.sprint is False
     assert plain_stats.maze is False
+
+
+def _grow(game: Game, target: int) -> None:
+    """Extend the tail leftward (within bounds) so length-based checks are real."""
+
+    while len(game.snake) < target:
+        prev = game.snake[-1]
+        game.snake.append(Point(prev.x - 1, prev.y))
+
+
+def test_prune_tail_sheds_up_to_cut_segments() -> None:
+    game = make_game()
+    _grow(game, 4 + PRUNE_CUT + 2)
+    before = len(game.snake)
+    cut = game._prune_tail()
+    assert cut == PRUNE_CUT
+    assert len(game.snake) == before - PRUNE_CUT
+
+
+def test_prune_tail_respects_minimum_length() -> None:
+    game = make_game()
+    game.snake = [Point(5 + i, 5) for i in range(PRUNE_MIN_LENGTH)]
+    assert game._prune_tail() == 0
+    assert len(game.snake) == PRUNE_MIN_LENGTH
+
+
+def test_prune_food_scores_and_is_not_a_timed_effect() -> None:
+    game = make_game()
+    _grow(game, 4 + PRUNE_CUT + 2)
+    # Place the PRUNE special directly ahead so the next _step eats it.
+    game.special = Food(FoodKind.PRUNE, game.head.moved(game.direction), ttl=9.0)
+    game.food = None
+    before = len(game.snake)
+    game._step()
+    # Eating grows the snake by one this step, then _prune_tail shears PRUNE_CUT.
+    assert len(game.snake) == before + 1 - PRUNE_CUT
+    assert game.score == FoodKind.PRUNE.score * game.multiplier
+    assert FoodKind.PRUNE not in game.effects
+    assert game.special is None
+    assert EventKind.POWER in game.drain_events()
+
+
+def test_prune_never_spawns_on_the_snake() -> None:
+    game = make_game(obstacles=False)
+    _grow(game, 12)
+    body = set(game.snake)
+    # Force many special spawns; none may ever land on a body cell.
+    for _ in range(40):
+        game.special = None
+        game._spawn_special()
+        if game.special is not None:
+            assert game.special.pos not in body

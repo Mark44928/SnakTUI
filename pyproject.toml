@@ -1,7 +1,7 @@
 [project]
 name = "snaktui"
-version = "1.11.0"
-description = "A feature-rich, visually stunning modern Snake game built with Python + Textual"
+version = "2.0.0"
+description = "SnakTUI 2.0 — a next-generation, performance-tuned Snake game for Python + Textual"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

@@ -1,5 +1,5 @@
-"""SnakTUI - A feature-rich, visually stunning modern Snake game built with Python + Textual."""
+"""SnakTUI 2.0 — a next-generation, performance-tuned Snake game for Python + Textual."""
 
-__version__ = "1.11.0"
+__version__ = "2.0.0"
 __author__ = "SnakTUI Contributors"
 __license__ = "MIT"

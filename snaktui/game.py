@@ -32,6 +32,8 @@ SPECIAL_MAX_GAP = 14.0
 LEVEL_MIN_GAP = 4.0
 LEVEL_MAX_GAP = 9.0
 MAX_TRACK = 5000
+PRUNE_CUT = 3  # tail segments the PRUNE power-up sheds per pickup
+PRUNE_MIN_LENGTH = 3  # never shrink below this, so a run stays playable
 
 
 class Game:
@@ -346,7 +348,10 @@ class Game:
         self.score += gained
         self.food_eaten += 1
 
-        if kind.is_powerup:
+        if kind is FoodKind.PRUNE:
+            self._prune_tail()
+            self.events.append(EventKind.POWER)
+        elif kind.is_powerup:
             self.effects[kind] = kind.effect_seconds
             self.events.append(EventKind.POWER)
         elif kind is FoodKind.GOLDEN:
@@ -436,6 +441,7 @@ class Game:
             FoodKind.GHOST,
             FoodKind.FRENZY,
             FoodKind.MAGNET,
+            FoodKind.PRUNE,
         ]
         kind = self.rng.choice(kinds)
         cells = [
@@ -636,6 +642,26 @@ class Game:
     # ------------------------------------------------------------------
     # Effects
     # ------------------------------------------------------------------
+    def _prune_tail(self) -> int:
+        """Shed tail segments when the PRUNE power-up is eaten.
+
+        Instant cleanup: pops up to :data:`PRUNE_CUT` segments but never below
+        :data:`PRUNE_MIN_LENGTH`, so the run stays playable. Returns how many
+        were actually cut (0 when the snake is already at the floor).
+        """
+
+        cut = 0
+        for _ in range(PRUNE_CUT):
+            if len(self.snake) <= PRUNE_MIN_LENGTH:
+                break
+            self.snake.pop()
+            cut += 1
+        if cut:
+            tail = self.snake[-1]
+            self._popup(Point(tail.x, tail.y), f"-{cut}", "prune", life=0.9)
+            self._burst(tail, "prune", count=6, spread=3.0)
+        return cut
+
     def _burst(
         self,
         at: Point,

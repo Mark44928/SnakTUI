@@ -41,7 +41,8 @@ persistent local leaderboard — all rendered in pure Unicode blocks. The termin
   floating score popups and screen shake on death.
 - **Combo scoring** — eat quickly to stack a multiplier up to **x5**.
 - **Power-ups** — Speed, Slow, Ghost (phase through walls, hazards and
-  yourself), Frenzy (double points) and Magnet (pulls apples toward you).
+  yourself), Frenzy (double points), Magnet (pulls apples toward you) and
+  Prune (instantly shears up to 3 tail segments for breathing room).
 - **Special food** — rare golden apples, timed spawns that blink before they
   expire.
 - **Progressive difficulty** — level up every 4 apples; speed climbs and
@@ -78,6 +79,15 @@ persistent local leaderboard — all rendered in pure Unicode blocks. The termin
   with five-block swatches, a live arena preview, and Esc to cancel.
 - **Low graphics mode** — one Settings toggle removes gradients, flash, pulses,
   particles and score pop-ups for maximum terminal throughput.
+- **ASCII mode** — a Settings toggle that swaps the whole arena to 7-bit glyphs
+  (`#` snake, `@` head, `X` hazards, letter food, `+--` overlays) for legacy or
+  monochrome terminals that cannot draw Unicode blocks.
+- **FPS overlay** — Settings → FPS overlay shows the live repaint rate in the HUD
+  so you can watch the performance tuning at work.
+- **Performance-tuned (2.0)** — adaptive arena repaints scale with snake speed
+  (~2.5 per move, clamped to a 10–24 fps band), idle frames are skipped during
+  the ready countdown and after death, and HUD widgets are cached. Chill runs
+  burn far less CPU with no perceptible lag; fast runs stay smooth.
 - **Accessibility mode** — letter-coded food (A/G/S/W/H/F/M), high-contrast
   glyphs, and no flashing or food pulse.
 - **Responsive layout** — sidebar appears on wide terminals and hides on
@@ -259,6 +269,10 @@ accent2, golden, speed, danger) so you can see a theme before switching.
 **Low graphics** strips the snake gradient, death flash, food pulse, halo and
 every particle/pop-up, and uses one flat background — a big win on slow
 terminals or remote SSH sessions.
+**ASCII mode** swaps every arena glyph for a 7-bit character (`#` snake, `@`
+head, `X` hazards, letter food, `+--` overlays) so the game plays on legacy or
+monochrome terminals. **FPS overlay** adds a live repaint rate to the HUD so you
+can watch the adaptive-repaint performance tuning at work.
 
 | Key | Action |
 | --- | --- |
@@ -278,6 +292,7 @@ terminals or remote SSH sessions.
 | Ghost | `○` | +20 | Phase through walls, hazards and yourself for 5s |
 | Frenzy | `✦` | +25 | Double points for 6s |
 | Magnet | `✚` | +20 | Drags apples toward the snake for 8s |
+| Prune | `✂` | +20 | Instantly shears up to 3 tail segments |
 | Hazard | `▓` | — | Deadly obstacle |
 
 Every apple eaten within the combo window raises the multiplier, capped at

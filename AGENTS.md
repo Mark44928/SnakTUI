@@ -67,6 +67,38 @@ SnakTUI is a terminal Snake game built with Python and Textual. The game core is
   files exist only for an external always-on host.
 - v1.9.0: Yellen (gold) family theme in `theme.py`; twelve built-in themes total.
 - v1.10.0: Greenit and Bluney palettes added; fourteen built-in themes total.
+- v2.0.0 "Next Generation": performance tuning + PRUNE power-up + ASCII mode +
+  FPS overlay. Invariants:
+  - `FoodKind.PRUNE` is an **instant** effect, not a timed one: `is_powerup`
+    is `False` and `is_instant` is `True`. `Game._consume` must handle PRUNE
+    *before* the timed-effect branch (it calls `_prune_tail`, never writes
+    `self.effects`). `_prune_tail` sheds up to `PRUNE_CUT` segments but never
+    below `PRUNE_MIN_LENGTH`. PRUNE is listed in `board.FOOD_GLYPHS`,
+    `board.A11Y_FOOD_GLYPHS` and `screens.FOOD_ROWS`, but deliberately **not**
+    in `EFFECT_ORDER`/`EFFECT_GLYPHS` (those drive the HUD effect timers).
+  - `theme.Palette` has a `prune` color field **with a default**;
+    `palette_from_mapping` tolerates missing *optional* (defaulted) fields so an
+    older custom-theme save still loads, but still rejects a missing *required*
+    field. Keep new optional palette fields defaulted for the same reason.
+  - Arena glyph selection is centralized in the pure `board.glyph_set(ascii_mode,
+    a11y)` helper — never inline Unicode/ASCII char choices in `render()`.
+  - Perf: `screens.render_interval(speed)` is pure (clamped to a 10–24 fps band);
+    `GameScreen._tick` throttles `board.refresh()` with `_render_acc` and skips
+    idle frames (ready countdown / finished run with no live particles, popups
+    or flash). HUD `#hud`/`#hint` Statics are cached in `on_mount`. Keep the
+    base clock at 20 Hz so `render_interval` only ever lowers the repaint rate.
+  - Settings `ascii_mode` and `show_fps` are strict bools (sanitized like the
+    rest). The Settings screen option order is index-sensitive: two headless
+    tests navigate by `press("down")` count — if you add/move options, update
+    `test_app.py` ("Reset high scores" and "Edit palette" counts).
+  - The `#gameover-code` display puts the raw `SNAK1-…` code on its **own line**,
+    separated from the `RUN CODE` label, so selecting or copying it never drags
+    the label or styling into the clipboard ("no leaked TUI visuals"). `C` copies
+    the bare `share_code`. `test_app.py` asserts the code stands alone on a line.
+  - Hazard / maze-wall blocks render with a **lightened** obstacle foreground
+    (`lighten(palette.obstacle, …)`) over a recessed dark bg so they stay visible
+    against the arena in every theme; don't revert the fg to raw `palette.obstacle`.
+  - Version is declared in `pyproject.toml` and `snaktui/__init__.py` — keep equal.
 
 ## Commands (Termux)
 

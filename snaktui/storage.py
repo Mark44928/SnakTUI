@@ -64,6 +64,8 @@ class Settings:
     low_gfx: bool = False
     arena: str = "auto"
     a11y: bool = False
+    ascii_mode: bool = False
+    show_fps: bool = False
 
     def sanitized(self) -> Settings:
         # isinstance guards first: a corrupted store could hold lists/dicts,
@@ -87,6 +89,8 @@ class Settings:
             low_gfx=_strict_bool(self.low_gfx, False),
             arena=arena,
             a11y=_strict_bool(self.a11y, False),
+            ascii_mode=_strict_bool(self.ascii_mode, False),
+            show_fps=_strict_bool(self.show_fps, False),
         )
 
 

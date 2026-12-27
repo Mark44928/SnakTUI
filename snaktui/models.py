@@ -60,6 +60,7 @@ class FoodKind(Enum):
     GHOST = "ghost"
     FRENZY = "frenzy"
     MAGNET = "magnet"
+    PRUNE = "prune"
 
     @property
     def score(self) -> int:
@@ -77,7 +78,19 @@ class FoodKind(Enum):
 
     @property
     def is_powerup(self) -> bool:
-        return self not in (FoodKind.APPLE, FoodKind.GOLDEN)
+        """True for food that grants a *timed* effect.
+
+        APPLE/GOLDEN are plain points and PRUNE is an instant effect, so none
+        of the three land in the timed ``effects`` map.
+        """
+
+        return self not in (FoodKind.APPLE, FoodKind.GOLDEN, FoodKind.PRUNE)
+
+    @property
+    def is_instant(self) -> bool:
+        """True for food whose payoff resolves the moment it is eaten."""
+
+        return self is FoodKind.PRUNE
 
 
 _FOOD_SCORE = {
@@ -88,6 +101,7 @@ _FOOD_SCORE = {
     FoodKind.GHOST: 20,
     FoodKind.FRENZY: 25,
     FoodKind.MAGNET: 20,
+    FoodKind.PRUNE: 20,
 }
 
 _FOOD_TTL = {
@@ -98,6 +112,7 @@ _FOOD_TTL = {
     FoodKind.GHOST: 9.0,
     FoodKind.FRENZY: 9.0,
     FoodKind.MAGNET: 9.0,
+    FoodKind.PRUNE: 9.0,
 }
 
 _FOOD_EFFECT = {
@@ -108,6 +123,7 @@ _FOOD_EFFECT = {
     FoodKind.GHOST: 5.0,
     FoodKind.FRENZY: 6.0,
     FoodKind.MAGNET: 8.0,
+    FoodKind.PRUNE: 0.0,
 }
 
 

@@ -151,3 +151,40 @@ def test_real_terminal_themes_use_official_colors() -> None:
         palette = THEMES[key]
         for attr, hex_value in expected.items():
             assert getattr(palette, attr) == hex_value, f"{key}.{attr}"
+
+
+def test_prune_food_metadata() -> None:
+    assert FoodKind.PRUNE.score == 20
+    assert FoodKind.PRUNE.duration == 9.0
+    assert FoodKind.PRUNE.effect_seconds == 0.0
+    # PRUNE is an instant effect, so it is not a *timed* power-up.
+    assert FoodKind.PRUNE.is_powerup is False
+    assert FoodKind.PRUNE.is_instant is True
+
+
+def test_prune_role_uses_dedicated_palette_color() -> None:
+    # Every theme must resolve the prune role to its own color, never the
+    # accent fallback, so the new food reads distinctly in all palettes.
+    for key in THEME_ORDER:
+        palette = get_palette(key)
+        assert palette.prune.startswith("#")
+        assert palette.role("prune") == palette.prune
+
+
+def test_palette_from_mapping_tolerates_missing_optional_fields() -> None:
+    # A save written before the prune/magnet fields existed must still load:
+    # optional (defaulted) fields fall back instead of discarding the palette.
+    mapping = _custom_palette_mapping(key="custom-optional", label="Opt")
+    del mapping["prune"]
+    del mapping["magnet"]
+    palette = palette_from_mapping(mapping)
+    assert palette is not None
+    assert palette.key == "custom-optional"
+    assert palette.prune == THEMES["neon"].prune
+    assert palette.magnet == THEMES["neon"].magnet
+
+
+def test_palette_from_mapping_still_rejects_missing_required_field() -> None:
+    mapping = _custom_palette_mapping(key="custom-missing", label="M")
+    del mapping["bg_a"]  # required field, no default
+    assert palette_from_mapping(mapping) is None

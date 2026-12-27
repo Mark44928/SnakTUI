@@ -8,6 +8,7 @@ from textual import events
 from textual.widgets import Static
 
 from snaktui.app import SnakTUI
+from snaktui.board import A11Y_FOOD_GLYPHS, FOOD_GLYPHS, glyph_set
 from snaktui.game import Game
 from snaktui.models import SPRINT_SECONDS, Direction, GameConfig, RunStats, daily_seed
 from snaktui.screens import (
@@ -19,6 +20,9 @@ from snaktui.screens import (
     PaletteEditorScreen,
     SettingsScreen,
     ThemeScreen,
+    bar_chars,
+    render_interval,
+    smooth_fps,
     swipe_direction,
 )
 from snaktui.storage import ScoreEntry, Store
@@ -108,8 +112,9 @@ async def test_reset_high_scores_only_on_activate(tmp_path: Path) -> None:
         assert isinstance(app.screen, SettingsScreen)
 
         # Options: Theme, Difficulty, Wrap walls, Hazards, Maze walls, ...
-        # "Reset high scores" sits thirteenth.
-        for _ in range(12):
+        # "Reset high scores" sits fifteenth (ASCII mode + FPS overlay were
+        # added after Accessibility in 2.0.0).
+        for _ in range(14):
             await pilot.press("down")
         await pilot.pause(0.2)
         await pilot.press("right")
@@ -154,6 +159,33 @@ async def test_death_opens_game_over_screen(tmp_path: Path) -> None:
         await pilot.press("c")
         await pilot.pause(0.1)
         assert app.clipboard == app.screen.share_code
+
+
+async def test_share_code_renders_on_its_own_clean_line(tmp_path: Path) -> None:
+    stats = RunStats(
+        score=90,
+        best=90,
+        level=2,
+        length=6,
+        food_eaten=6,
+        max_combo=1,
+        elapsed=30.0,
+        reason="You slammed into the wall",
+        difficulty="classic",
+        theme="neon",
+    )
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        app.switch_screen(GameOverScreen(stats))
+        await pilot.pause(0.3)
+        visual = app.screen.query_one("#gameover-code", Static).render()
+        # Static.render() wraps the Text in a RichVisual; read the renderable.
+        text = str(getattr(visual, "_renderable", visual))
+        lines = text.split("\n")
+        # The raw code must stand alone on a line: selecting/copying it never
+        # drags the "RUN CODE" label along (no leaked TUI visuals).
+        assert app.screen.share_code in lines
+        assert not any("RUN CODE" in line and app.screen.share_code in line for line in lines)
 
 
 async def test_gameover_screen_tags_run_mode(tmp_path: Path) -> None:
@@ -616,8 +648,9 @@ async def test_palette_editor_saves_custom_theme(tmp_path: Path) -> None:
         await pilot.pause(0.3)
         await pilot.press("s")
         await pilot.pause(0.2)
-        # "Edit palette" is the twelfth option after the Maze walls row.
-        for _ in range(11):
+        # "Edit palette" is the fourteenth option (ASCII mode + FPS overlay
+        # were added after Accessibility in 2.0.0).
+        for _ in range(13):
             await pilot.press("down")
         await pilot.press("enter")
         await pilot.pause(0.2)
@@ -627,3 +660,84 @@ async def test_palette_editor_saves_custom_theme(tmp_path: Path) -> None:
         assert app.settings.theme.startswith("custom-")
         assert app.store.settings.theme == app.settings.theme
         assert any(t.get("key") == app.settings.theme for t in app.store.custom_themes)
+
+
+# ── 2.0.0 perf + feature helpers (pure) ────────────────────────────────
+
+
+def test_render_interval_clamps_to_band_and_is_monotonic() -> None:
+    # Clamped to a 10-24 fps repaint band.
+    assert render_interval(1.0) == pytest.approx(1 / 10)
+    assert render_interval(10_000.0) == pytest.approx(1 / 24)
+    speeds = [5.0, 7.5, 12.0, 20.0, 40.0]
+    intervals = [render_interval(s) for s in speeds]
+    # A faster snake must never repaint less often (interval is non-increasing).
+    assert intervals == sorted(intervals, reverse=True)
+    assert all(1 / 24 - 1e-9 <= i <= 1 / 10 + 1e-9 for i in intervals)
+
+
+def test_smooth_fps_seeds_then_eases() -> None:
+    assert smooth_fps(0.0, 30.0) == 30.0  # first sample seeds the estimate
+    assert smooth_fps(30.0, 30.0) == 30.0  # steady state stays put
+    assert smooth_fps(60.0, 30.0, alpha=0.5) == pytest.approx(45.0)
+
+
+def test_bar_chars_switches_with_ascii_mode() -> None:
+    assert bar_chars(True) == ("#", "-")
+    assert bar_chars(False) == ("█", "░")
+
+
+def test_glyph_set_picks_ascii_or_unicode() -> None:
+    food_a, snake, head, hazard, halo = glyph_set(True, False)
+    assert (snake, head, hazard, halo) == ("#", "@", "X", ".")
+    assert food_a is A11Y_FOOD_GLYPHS  # ASCII reuses the letter food set
+    food_n, snake, head, hazard, halo = glyph_set(False, False)
+    assert (snake, head, hazard, halo) == ("█", "█", "▓", "·")
+    assert food_n is FOOD_GLYPHS
+    assert glyph_set(False, True)[0] is A11Y_FOOD_GLYPHS  # a11y uses letters
+
+
+# ── 2.0.0 settings + HUD integration (headless) ────────────────────────
+
+
+async def test_ascii_mode_toggles_from_settings_screen(tmp_path: Path) -> None:
+    app = make_app(tmp_path)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("s")
+        await pilot.pause(0.2)
+        # ASCII mode is the tenth option (index 9), right after Accessibility.
+        for _ in range(9):
+            await pilot.press("down")
+        await pilot.press("enter")
+        await pilot.pause(0.2)
+        assert app.store.settings.ascii_mode is True
+        assert app.settings.ascii_mode is True
+
+
+async def test_fps_overlay_renders_when_enabled(tmp_path: Path) -> None:
+    app = make_app(tmp_path, show_fps=True)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.2)
+        screen = app.screen
+        # Deterministic: seed the smoothed FPS so the HUD line does not depend
+        # on wall-clock render timing.
+        screen._fps = 42.0
+        screen._update_hud()
+        hud = str(screen.query_one("#hud", Static).render())
+        assert "FPS" in hud
+        assert "42" in hud
+
+
+async def test_ascii_and_fps_settings_boot_clean(tmp_path: Path) -> None:
+    # Smoke: both new settings on, the game loop (adaptive repaint + FPS HUD +
+    # ASCII board) starts and runs without error.
+    app = make_app(tmp_path, ascii_mode=True, show_fps=True, wrap=True)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.3)
+        await pilot.press("enter")
+        await pilot.pause(0.4)
+        assert isinstance(app.screen, GameScreen)
+        assert app.screen.game.length >= 4

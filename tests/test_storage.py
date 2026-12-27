@@ -354,3 +354,19 @@ def test_store_mutators_survive_unwritable_dir(tmp_path: Path) -> None:
     store.reset_scores()
     store.save()
     assert store.scores == []
+
+
+def test_new_settings_fields_sanitize_and_round_trip(tmp_path: Path) -> None:
+    # ascii_mode / show_fps are strict bools: only real booleans and 0/1 pass.
+    assert Settings(ascii_mode="yes").sanitized().ascii_mode is False
+    assert Settings(show_fps=2).sanitized().show_fps is False
+    ok = Settings(ascii_mode=True, show_fps=1).sanitized()
+    assert ok.ascii_mode is True
+    assert ok.show_fps is True
+
+    path = tmp_path / "state.json"
+    store = Store(path)
+    store.update_settings(ascii_mode=True, show_fps=True)
+    loaded = Store(path)
+    assert loaded.settings.ascii_mode is True
+    assert loaded.settings.show_fps is True

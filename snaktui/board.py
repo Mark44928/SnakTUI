@@ -10,12 +10,18 @@ from textual.widget import Widget
 from .game import Game
 from .models import FoodKind, Point
 from .storage import GhostRun
-from .theme import Palette, blend, darken
+from .theme import Palette, blend, darken, lighten
 
 EMPTY = (" ", "", None)
 SNAKE_CHAR = "█"
 HAZARD_CHAR = "▓"
 HALO_CHAR = "·"
+
+# Pure-ASCII fallbacks for legacy / monochrome terminals (ASCII mode).
+ASCII_SNAKE_CHAR = "#"
+ASCII_HEAD_CHAR = "@"
+ASCII_HAZARD_CHAR = "X"
+ASCII_HALO_CHAR = "."
 
 FOOD_GLYPHS: dict[FoodKind, str] = {
     FoodKind.APPLE: "●",
@@ -25,6 +31,7 @@ FOOD_GLYPHS: dict[FoodKind, str] = {
     FoodKind.GHOST: "○",
     FoodKind.FRENZY: "✦",
     FoodKind.MAGNET: "✚",
+    FoodKind.PRUNE: "✂",
 }
 
 A11Y_FOOD_GLYPHS: dict[FoodKind, str] = {
@@ -35,7 +42,25 @@ A11Y_FOOD_GLYPHS: dict[FoodKind, str] = {
     FoodKind.GHOST: "H",
     FoodKind.FRENZY: "F",
     FoodKind.MAGNET: "M",
+    FoodKind.PRUNE: "P",
 }
+
+
+def glyph_set(
+    ascii_mode: bool, a11y: bool
+) -> tuple[dict[FoodKind, str], str, str, str, str]:
+    """Resolve the arena glyph set for the active render mode.
+
+    Returns ``(food_glyphs, snake_char, head_char, hazard_char, halo_char)``.
+    Pure (no Textual) so it is unit-testable. ASCII mode swaps every arena
+    glyph for a 7-bit character and uses letter food glyphs (shared with the
+    accessibility set) so the board renders on monochrome / legacy terminals.
+    """
+
+    food = A11Y_FOOD_GLYPHS if (a11y or ascii_mode) else FOOD_GLYPHS
+    if ascii_mode:
+        return food, ASCII_SNAKE_CHAR, ASCII_HEAD_CHAR, ASCII_HAZARD_CHAR, ASCII_HALO_CHAR
+    return food, SNAKE_CHAR, SNAKE_CHAR, HAZARD_CHAR, HALO_CHAR
 
 
 class SnakeBoard(Widget):
@@ -63,7 +88,8 @@ class SnakeBoard(Widget):
         settings = getattr(self.app, "settings", None)
         low = bool(getattr(settings, "low_gfx", False))
         a11y = bool(getattr(settings, "a11y", False))
-        glyphs = A11Y_FOOD_GLYPHS if a11y else FOOD_GLYPHS
+        ascii_mode = bool(getattr(settings, "ascii_mode", False))
+        glyphs, snake_char, head_char, hazard_char, halo_char = glyph_set(ascii_mode, a11y)
         flash = 0.0 if a11y else min(1.0, game.flash / 0.75)
         row_bgs: list[str] = []
         for y in range(height):
@@ -81,10 +107,13 @@ class SnakeBoard(Widget):
 
         for obstacle in game.obstacles:
             if 0 <= obstacle.x < width and 0 <= obstacle.y < height:
+                # Bright fg on a recessed dark bg: hazards must pop against the
+                # arena, not sink into it. Lightening keeps each theme's hue so
+                # blocks still read as obstacles rather than snake or food.
                 grid[obstacle.y][obstacle.x] = (
-                    HAZARD_CHAR,
-                    palette.obstacle,
-                    darken(palette.obstacle, 0.65),
+                    hazard_char,
+                    lighten(palette.obstacle, 0.5),
+                    darken(palette.obstacle, 0.6),
                 )
 
         if self.ghost is not None:
@@ -94,10 +123,11 @@ class SnakeBoard(Widget):
                     break
                 ghost_head = Point(gx, gy)
                 if index % 3 == 0 and grid[gy][gx][0] == " ":
-                    grid[gy][gx] = ("·", palette.dim, None)
+                    grid[gy][gx] = (halo_char, palette.dim, None)
             if ghost_head is not None and grid[ghost_head.y][ghost_head.x][0] == " ":
+                ghost_glyph = "*" if ascii_mode else ("." if a11y else "◌")
                 grid[ghost_head.y][ghost_head.x] = (
-                    "." if a11y else "◌",
+                    ghost_glyph,
                     f"bold {palette.frame_dim}",
                     None,
                 )
@@ -111,12 +141,12 @@ class SnakeBoard(Widget):
             color = palette.snake_body if low else palette.snake_gradient(index, length)
             if index == 0:
                 grid[point.y][point.x] = (
-                    SNAKE_CHAR,
+                    head_char,
                     f"bold {palette.snake_head if low else color}",
                     None,
                 )
             else:
-                grid[point.y][point.x] = (SNAKE_CHAR, color, None)
+                grid[point.y][point.x] = (snake_char, color, None)
 
         if snake and not low:
             head = snake[0]
@@ -124,7 +154,7 @@ class SnakeBoard(Widget):
             for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
                 x, y = head.x + dx, head.y + dy
                 if 0 <= x < width and 0 <= y < height and grid[y][x][0] == " ":
-                    grid[y][x] = (HALO_CHAR, halo, None)
+                    grid[y][x] = (halo_char, halo, None)
 
         if game.food is not None:
             if low:
@@ -136,7 +166,9 @@ class SnakeBoard(Widget):
                         None,
                     )
             else:
-                self._draw_food(grid, game.food.kind, game.food.pos, game.animation_time, 0.0)
+                self._draw_food(
+                    grid, game.food.kind, game.food.pos, game.animation_time, 0.0, glyphs, a11y
+                )
         if game.special is not None:
             if low:
                 point, kind = game.special.pos, game.special.kind
@@ -153,6 +185,8 @@ class SnakeBoard(Widget):
                     game.special.pos,
                     game.animation_time,
                     game.special.remaining,
+                    glyphs,
+                    a11y,
                 )
 
         if not low:
@@ -175,14 +209,13 @@ class SnakeBoard(Widget):
                         grid[y][x] = (char, f"bold {color}", None)
 
         if game.paused:
-            self._draw_overlay(grid, width, height, "P A U S E D", "SPACE resume · Q quit")
+            sep = "-" if ascii_mode else "·"
+            self._draw_overlay(
+                grid, width, height, "P A U S E D", f"SPACE resume {sep} Q quit", ascii_mode
+            )
         elif game.is_ready:
             self._draw_overlay(
-                grid,
-                width,
-                height,
-                "G E T   R E A D Y",
-                "steer with arrows / WASD",
+                grid, width, height, "G E T   R E A D Y", "steer with arrows / WASD", ascii_mode
             )
 
         result = Text()
@@ -217,11 +250,10 @@ class SnakeBoard(Widget):
         point: Point,
         time: float,
         remaining: float,
+        glyphs: dict[FoodKind, str],
+        a11y: bool,
     ) -> None:
         palette = self.palette
-        settings = getattr(self.app, "settings", None)
-        a11y = bool(getattr(settings, "a11y", False))
-        glyphs = A11Y_FOOD_GLYPHS if a11y else FOOD_GLYPHS
         if not (0 <= point.x < self.game.width and 0 <= point.y < self.game.height):
             return
         color = palette.text if a11y else palette.role(kind.value)
@@ -243,6 +275,7 @@ class SnakeBoard(Widget):
         height: int,
         title_text: str,
         hint_text: str,
+        ascii_mode: bool = False,
     ) -> None:
         palette = self.palette
         panel_width = max(18, min(width - 2, 36))
@@ -257,15 +290,21 @@ class SnakeBoard(Widget):
                     grid[y][x] = (" ", "", background)
 
         border_fg = f"bold {palette.golden}"
-        top_edge = "╭" + "─" * (panel_width - 2) + "╮"
-        bottom_edge = "╰" + "─" * (panel_width - 2) + "╯"
+        if ascii_mode:
+            top_edge = "+" + "-" * (panel_width - 2) + "+"
+            bottom_edge = "+" + "-" * (panel_width - 2) + "+"
+            v_char = "|"
+        else:
+            top_edge = "╭" + "─" * (panel_width - 2) + "╮"
+            bottom_edge = "╰" + "─" * (panel_width - 2) + "╯"
+            v_char = "│"
         self._put_text(grid, left, top, top_edge, border_fg, background)
         self._put_text(grid, left, top + panel_height - 1, bottom_edge, border_fg, background)
         for y in range(top + 1, top + panel_height - 1):
             if 0 <= left < width:
-                grid[y][left] = ("│", border_fg, background)
+                grid[y][left] = (v_char, border_fg, background)
             if 0 <= left + panel_width - 1 < width:
-                grid[y][left + panel_width - 1] = ("│", border_fg, background)
+                grid[y][left + panel_width - 1] = (v_char, border_fg, background)
 
         text_x = left + max(1, (panel_width - len(title_text)) // 2)
         hint_x = left + max(1, (panel_width - len(hint_text)) // 2)

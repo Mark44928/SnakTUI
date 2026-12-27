@@ -64,6 +64,7 @@ FOOD_ROWS = (
     (FoodKind.GHOST, "Ghost", "+20", "phase 5s"),
     (FoodKind.FRENZY, "Frenzy", "+25", "2x pts 6s"),
     (FoodKind.MAGNET, "Magnet", "+20", "pulls apples 8s"),
+    (FoodKind.PRUNE, "Prune", "+20", "cuts tail -3"),
 )
 
 
@@ -71,6 +72,32 @@ def format_time(seconds: float) -> str:
     minutes = int(seconds) // 60
     secs = int(seconds) % 60
     return f"{minutes:02d}:{secs:02d}"
+
+
+def render_interval(speed: float) -> float:
+    """Seconds between arena repaints for a given move speed (pure).
+
+    Repaints about 2.5x per snake move so motion reads smooth, clamped to a
+    10-24 fps band. Slow runs stop burning CPU at the loop's fixed 20 fps;
+    the base clock still bounds the top, so this only ever lowers the repaint
+    rate. Pure (no Textual) so it stays unit-testable.
+    """
+
+    return max(1.0 / 24.0, min(1.0 / 10.0, 0.4 / max(1.0, speed)))
+
+
+def smooth_fps(prev: float, inst: float, alpha: float = 0.15) -> float:
+    """Exponentially smoothed frames-per-second estimate (pure, testable)."""
+
+    if prev <= 0.0:
+        return inst
+    return prev + (inst - prev) * alpha
+
+
+def bar_chars(ascii_mode: bool) -> tuple[str, str]:
+    """Filled/empty characters for the HUD combo and level progress bars."""
+
+    return ("#", "-") if ascii_mode else ("█", "░")
 
 
 def swipe_direction(dx: int, dy: int) -> Direction | None:
@@ -391,6 +418,14 @@ class GameScreen(Screen):
         self._finish_at: float | None = None
         self._finished = False
         self._board: SnakeBoard | None = None
+        # Perf + FPS-overlay state. _render_acc throttles arena repaints to the
+        # move rate; _hud_widget/_hint_widget cache the Static refs so the HUD
+        # refresh stops paying for a query_one tree walk every tick.
+        self._render_acc = 0.0
+        self._fps = 0.0
+        self._last_render = 0.0
+        self._hud_widget: Static | None = None
+        self._hint_widget: Static | None = None
 
     def compose(self) -> ComposeResult:
         app = app_of(self)
@@ -410,6 +445,10 @@ class GameScreen(Screen):
 
     def on_mount(self) -> None:
         self._last_tick = time.monotonic()
+        self._last_render = time.monotonic()
+        # Cache the always-present HUD Statics once; compose() has already run.
+        self._hud_widget = self.query_one("#hud", Static)
+        self._hint_widget = self.query_one("#hint", Static)
         self._update_hud()
         self._timer = self.set_interval(1 / 20, self._tick)
         if self.app.size.width < 34 or self.app.size.height < 14:
@@ -447,8 +486,19 @@ class GameScreen(Screen):
         game_events = game.drain_events()
         for event in game_events:
             self._handle_event(event)
+
+        # Adaptive arena repaint: throttle to ~2.5x the move rate and skip
+        # frames that cannot have changed (ready countdown / a finished run
+        # with no live particles). The base 20 Hz clock bounds the top end, so
+        # this only ever lowers the repaint rate — a real CPU win on slow runs.
         if self._board is not None:
-            self._board.refresh()
+            self._render_acc += dt
+            animating = bool(game.particles) or bool(game.popups) or game.flash > 0
+            idle = (game.is_ready or game.game_over) and not animating
+            if not idle and self._render_acc >= render_interval(game.current_speed):
+                self._render_acc = 0.0
+                self._board.refresh()
+                self._note_render(now)
 
         self._hud_acc += dt
         if self._hud_acc >= 0.12:
@@ -459,6 +509,14 @@ class GameScreen(Screen):
             self._finish_at = now + 1.05
         if self._finish_at is not None and now >= self._finish_at:
             self._finish_run()
+
+    def _note_render(self, now: float) -> None:
+        """Track a smoothed render-FPS estimate from the repaint interval."""
+
+        if self._last_render > 0.0:
+            inst = 1.0 / max(1e-3, now - self._last_render)
+            self._fps = smooth_fps(self._fps, inst)
+        self._last_render = now
 
     def _handle_event(self, event: EventKind) -> None:
         if not self.config.sound:
@@ -486,9 +544,9 @@ class GameScreen(Screen):
         palette = self.palette or app_of(self).palette
         width = self.app.size.width or 80
         game = self.game
-        hud = self.query_one("#hud", Static)
+        hud = self._hud_widget if self._hud_widget is not None else self.query_one("#hud", Static)
         sidebar = self.query_optional_one("#sidebar")
-        hint = self.query_one("#hint", Static)
+        hint = self._hint_widget if self._hint_widget is not None else self.query_one("#hint", Static)
 
         line_one = Text()
         if width >= HUD_SHOW_LOGO:
@@ -504,6 +562,8 @@ class GameScreen(Screen):
         ]
         if width >= HUD_SHOW_TIME:
             stats.append(("TIME", format_time(game.elapsed)))
+        if app_of(self).settings.show_fps and self._fps > 0:
+            stats.append(("FPS", f"{self._fps:.0f}"))
         for label, value in stats:
             line_one.append(f"{label} ", style=palette.dim)
             line_one.append(value, style=f"bold {palette.text}")
@@ -593,9 +653,10 @@ class GameScreen(Screen):
         window = max(0.001, game.difficulty.combo_window)
         ratio = max(0.0, min(1.0, game.combo_timer / window))
         filled = round(ratio * width)
+        on, off = bar_chars(app_of(self).settings.ascii_mode)
         bar = Text()
-        bar.append("█" * filled, style=f"bold {palette.accent}")
-        bar.append("░" * (width - filled), style=palette.frame_dim)
+        bar.append(on * filled, style=f"bold {palette.accent}")
+        bar.append(off * (width - filled), style=palette.frame_dim)
         return bar
 
     def _level_bar(self, palette: Palette, width: int) -> Text:
@@ -604,9 +665,10 @@ class GameScreen(Screen):
         eaten = self.game.apples_eaten % LEVEL_EVERY
         ratio = max(0.0, min(1.0, eaten / LEVEL_EVERY))
         filled = round(ratio * width)
+        on, off = bar_chars(app_of(self).settings.ascii_mode)
         bar = Text()
-        bar.append("█" * filled, style=f"bold {palette.golden}")
-        bar.append("░" * (width - filled), style=palette.frame_dim)
+        bar.append(on * filled, style=f"bold {palette.golden}")
+        bar.append(off * (width - filled), style=palette.frame_dim)
         return bar
 
     def _sidebar_text(self, palette: Palette) -> Text:
@@ -832,8 +894,12 @@ class GameOverScreen(Screen):
             body.append("\n")
         self.query_one("#gameover-stats", Static).update(body)
 
+        # The label sits on its own line so the raw code below it is a clean,
+        # isolated token: selecting or copying it never drags the "RUN CODE"
+        # label or any styling into the clipboard ("no leaked TUI visuals").
         code = Text()
-        code.append("RUN CODE  ", style=palette.dim)
+        code.append("RUN CODE", style=palette.dim)
+        code.append("\n")
         code.append(self.share_code, style=f"bold {palette.accent2}")
         self.query_one("#gameover-code", Static).update(code)
 
@@ -943,6 +1009,8 @@ class SettingsScreen(ModalScreen):
             ("Sound", "on" if settings.sound else "off"),
             ("Low graphics", "on" if settings.low_gfx else "off"),
             ("Accessibility", "on" if settings.a11y else "off"),
+            ("ASCII mode", "on" if settings.ascii_mode else "off"),
+            ("FPS overlay", "on" if settings.show_fps else "off"),
             ("Arena", ARENA_LABELS[settings.arena]),
             ("Browse themes", "picker"),
             ("Edit palette", "editor"),
@@ -1026,6 +1094,10 @@ class SettingsScreen(ModalScreen):
             app.apply_settings(low_gfx=not app.settings.low_gfx)
         elif label == "Accessibility":
             app.apply_settings(a11y=not app.settings.a11y)
+        elif label == "ASCII mode":
+            app.apply_settings(ascii_mode=not app.settings.ascii_mode)
+        elif label == "FPS overlay":
+            app.apply_settings(show_fps=not app.settings.show_fps)
         elif label == "Arena":
             position = ARENA_SIZES.index(app.settings.arena)
             app.apply_settings(arena=ARENA_SIZES[(position + step) % len(ARENA_SIZES)])
@@ -1408,6 +1480,7 @@ class HelpScreen(ModalScreen):
             "Eat fast to build combos — the multiplier caps at x5.",
             "Level up every 4 apples. Golden food is rare and worth +50.",
             "Speed / Slow / Ghost / Frenzy / Magnet grant timed effects; Ghost phases through walls.",
+            "Prune is instant — it shears up to 3 tail segments for breathing room.",
         ):
             body.append(f"  · {line}\n", style=palette.dim)
 
