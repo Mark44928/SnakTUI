@@ -10,7 +10,7 @@ Thanks for wanting to improve SnakTUI! A few ground rules before you code.
 2. **Everything renders in Unicode blocks.** No emoji sprites, no ASCII art
    files, no images. If a visual can't be drawn with `█▓▒░ ●` characters and
    rich styles, it doesn't belong.
-3. **Match the existing architecture** — `app.py` (app shell, theme
+3. **Match the existing architecture**: `app.py` (app shell, theme
    registration, screen navigation), `screens.py` (screens, HUD, sidebar,
    input), `board.py` (arena rendering), `game.py` (pure simulation),
    `models.py` (dataclasses/enums), `theme.py` (palettes), `storage.py`
@@ -26,8 +26,8 @@ Thanks for wanting to improve SnakTUI! A few ground rules before you code.
    pip install -e '.[dev]'
    ```
 2. Play the game: `python -m snaktui` (or `snaktui`).
-3. Run the test suite: `pytest` — all tests must pass.
-4. Run `ruff check .` — must be clean.
+3. Run the test suite with `pytest`; all tests must pass.
+4. Run `ruff check .`; it must be clean.
 
 ## Pull requests
 
@@ -42,7 +42,7 @@ Thanks for wanting to improve SnakTUI! A few ground rules before you code.
 
 - New food types (see `Food & scoring` table in the README).
 - New themes (add a `Palette` in `snaktui/theme.py` **and** the matching
-  `Theme(...)` variables in `app.py` `build_theme` — the CSS chrome reads the
+  `Theme(...)` variables in `app.py` `build_theme`. The CSS chrome reads the
   registered theme's variables, so a palette without the registration only
   colors the Rich text and the chrome stays Neon).
 - Leaderboard export formats.

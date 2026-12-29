@@ -8,7 +8,9 @@ A **Snake** game for your terminal,
 built with **Python** and **[Textual](https://textual.textualize.io/)**.
 
 Neon gradients, particle bursts, combos, power-ups, hazards, fourteen themes and a
-persistent local leaderboard — all rendered in pure Unicode blocks. The terminal edition needs no images, browser or GPU; an optional external host can serve the real app to a browser.
+persistent local leaderboard, all drawn with plain Unicode blocks. The terminal edition
+needs no images, browser or GPU. If you want it in a browser anyway, an optional external
+host can serve the real app.
 
 <p align="center">
   <a href="https://github.com/Mark44928/SnakTUI/actions/workflows/ci.yml"><img src="https://github.com/Mark44928/SnakTUI/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -37,64 +39,66 @@ persistent local leaderboard — all rendered in pure Unicode blocks. The termin
 
 ## Highlights
 
-- **Fast arena** — gradient snake, glowing food, particle bursts,
-  floating score popups and screen shake on death.
-- **Combo scoring** — eat quickly to stack a multiplier up to **x5**.
-- **Power-ups** — Speed, Slow, Ghost (phase through walls, hazards and
+- **Fast arena.** Gradient snake, glowing food, particle bursts, floating score
+  popups and screen shake when you die.
+- **Combo scoring.** Eat quickly and the multiplier stacks, up to **x5**.
+- **Power-ups.** Speed, Slow, Ghost (phases through walls, hazards and
   yourself), Frenzy (double points), Magnet (pulls apples toward you) and
-  Prune (instantly shears up to 3 tail segments for breathing room).
-- **Special food** — rare golden apples, timed spawns that blink before they
+  Prune (instantly shears up to 3 tail segments when you need breathing room).
+- **Special food.** Rare golden apples, timed spawns that blink before they
   expire.
-- **Progressive difficulty** — level up every 4 apples; speed climbs and
-  hazards appear as you survive.
-- **Fourteen themes** — five hand-tuned palettes (Neon, Amber, Matrix, Ice,
+- **Progressive difficulty.** Level up every 4 apples; speed climbs and
+  hazards start appearing as you survive.
+- **Fourteen themes.** Five hand-tuned palettes (Neon, Amber, Matrix, Ice,
   Candy), six real terminal schemes with their official colors (Dracula, Nord,
   Gruvbox, Catppuccin Mocha, Tokyo Night and Solarized Dark), plus Greenit,
   Bluney and Yellen from the family palettes.
-- **Three difficulties** — Chill, Classic and Insane.
-- **Daily Challenge** — a date-seeded Classic run (fixed walls + hazards) so
-  everyone gets the same arena sequence; results are tagged `DAILY` in the
-  leaderboard and show the shareable seed on the results screen.
-- **Maze mode** — Settings → **Maze walls** carves short wall clusters into
-  the arena. Walls never touch the border ring and never seal a region off,
-  so every apple stays reachable; the HUD and results tag the run `MAZE`.
-- **Sprint mode** — menu → **Sprint** (or `snaktui --sprint`) races a 60-second
-  clock that burns only while playing; hitting zero clears the run. The HUD
+- **Three difficulties.** Chill, Classic and Insane.
+- **Daily Challenge.** A date-seeded Classic run with walls and hazards fixed,
+  so everyone gets the same arena sequence. Results carry a `DAILY` tag in the
+  leaderboard and the results screen shows the shareable seed.
+- **Maze mode.** Settings → **Maze walls** carves short wall clusters into the
+  arena. Walls never touch the border ring and never seal a region off, so
+  every apple stays reachable. The HUD and results tag the run `MAZE`.
+- **Sprint mode.** Menu → **Sprint** (or `snaktui --sprint`) races a 60-second
+  clock that burns only while you play; hitting zero clears the run. The HUD
   counts down live and results tag the run `SPRINT`.
-- **Touch steering** — drag or swipe anywhere in the arena to steer on touch
-  screens; a sub-cell wobble is treated as jitter, not a turn.
-- **Run codes** — every game over screen includes a `SNAK1-…` code and `C`
-  copies it to the terminal clipboard for sharing or later parsing.
-- **Run-code import** — `snaktui --import-run SNAK1-…` stores a shared run in
-  the local leaderboard; `--export-latest` prints the top saved run's code.
-- **Ghost racing** — your best matching run leaves a dim trail and ghost head in
-  the next arena; Daily ghosts only appear on the same seed.
-- **Achievements** — the Hall of Fame derives badges from your saved runs:
-  score milestones, long snakes, run counts, Daily streaks and Insane wins.
-- **Real browser mode** — the same Textual app can be served with `textual-serve` from an external Python host; no browser-specific game clone.
+- **Touch steering.** Drag or swipe anywhere in the arena on a touch screen. A
+  sub-cell wobble counts as jitter, not a turn.
+- **Run codes.** Every game over screen shows a `SNAK1-…` code, and `C` copies
+  it to the terminal clipboard for sharing or later parsing.
+- **Run-code import.** `snaktui --import-run SNAK1-…` stores a shared run in the
+  local leaderboard, and `--export-latest` prints the top saved run's code.
+- **Ghost racing.** Your best matching run leaves a dim trail and a ghost head
+  in the next arena. Daily ghosts only appear on the same seed.
+- **Achievements.** The Hall of Fame derives badges from your saved runs: score
+  milestones, long snakes, run counts, Daily streaks and Insane wins.
+- **Real browser mode.** The same Textual app can be served with `textual-serve`
+  from an external Python host. There is no browser-specific game clone.
 - **Persistent settings and top-10 leaderboard** stored as plain JSON.
-- **Palette editor** — Settings → Edit palette; use arrows to recolor, `S` saves
-  it as a custom theme, and it persists in `state.json`
-- **Theme picker** — press `P` (or Settings → Browse themes) for a full list
+- **Palette editor.** Settings → Edit palette. Use the arrows to recolor, `S`
+  saves it as a custom theme, and it persists in `state.json`.
+- **Theme picker.** Press `P` (or Settings → Browse themes) for the full list
   with five-block swatches, a live arena preview, and Esc to cancel.
-- **Low graphics mode** — one Settings toggle removes gradients, flash, pulses,
+- **Low graphics mode.** One Settings toggle removes gradients, flash, pulses,
   particles and score pop-ups for maximum terminal throughput.
-- **ASCII mode** — a Settings toggle that swaps the whole arena to 7-bit glyphs
+- **ASCII mode.** A Settings toggle that swaps the whole arena to 7-bit glyphs
   (`#` snake, `@` head, `X` hazards, letter food, `+--` overlays) for legacy or
   monochrome terminals that cannot draw Unicode blocks.
-- **FPS overlay** — Settings → FPS overlay shows the live repaint rate in the HUD
-  so you can watch the performance tuning at work.
-- **Performance-tuned (2.0)** — adaptive arena repaints scale with snake speed
-  (~2.5 per move, clamped to a 10–24 fps band), idle frames are skipped during
-  the ready countdown and after death, and HUD widgets are cached. Chill runs
-  burn far less CPU with no perceptible lag; fast runs stay smooth.
-- **Accessibility mode** — letter-coded food (A/G/S/W/H/F/M), high-contrast
+- **FPS overlay.** Settings → FPS overlay shows the live repaint rate in the
+  HUD, so you can watch the performance tuning at work.
+- **Performance-tuned (2.0).** Arena repaints scale with snake speed (about 2.5
+  per move, clamped to a 10–24 fps band), idle frames are skipped during the
+  ready countdown and after death, and HUD widgets are cached. Chill runs burn
+  far less CPU with no perceptible lag; fast runs stay smooth.
+- **Accessibility mode.** Letter-coded food (A/G/S/W/H/F/M), high-contrast
   glyphs, and no flashing or food pulse.
-- **Responsive layout** — sidebar appears on wide terminals and hides on
-  narrow ones; the arena adapts to your terminal size. It also shows live
+- **Responsive layout.** The sidebar appears on wide terminals and hides on
+  narrow ones, and the arena adapts to your terminal size. It also shows live
   **PACE** (food per minute) and your score as a percentage of the previous
   best, so you can see the run drifting without opening the leaderboard.
-- **Keyboard-first** — full menu, settings, help and high-score screens.
+- **Keyboard-first.** Every screen works from the keyboard: menu, settings,
+  help and high scores.
 
 ![SnakTUI gameplay](docs/game.png)
 
@@ -153,7 +157,7 @@ pip install -e .
 python -m snaktui
 ```
 
-If `textual` is already installed system-wide, the venv is optional —
+If `textual` is already installed system-wide, the venv is optional:
 `python -m snaktui` works directly, and `--version` prints the release.
 `--maze` and `--sprint` start runs with those modes configured.
 You can also import a shared run code without launching the TUI:
@@ -232,31 +236,31 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/snaktui"
 
 Press `Y` on the menu (or choose **Daily Challenge**) for today's deterministic
 run. The board is seeded from the local date and always uses Classic difficulty,
-walls and hazards, so the spawn sequence is stable for the day. Daily scores
-carry a `DAILY` tag in the leaderboard, and the results screen shows the seed
-(`YYYYMMDD`) for sharing. Restarting or pressing **Play Again** keeps the same
-daily seed.
+with walls and hazards on, so the spawn sequence stays stable for the day.
+Daily scores carry a `DAILY` tag in the leaderboard, and the results screen
+shows the seed (`YYYYMMDD`) for sharing. Restarting or pressing **Play Again**
+keeps the same daily seed.
 
 ### Maze & Sprint modes
 
 **Maze walls** (Settings toggle, or `snaktui --maze`) lays structured wall
 clusters across the arena instead of scattered hazards. Walls stay on the
-interior lattice — never on the border ring, never inside the spawn margin —
+interior lattice, never on the border ring and never inside the spawn margin,
 and they are short isolated segments, so no region is ever sealed off and the
 apple always stays reachable. Level-ups stop adding random hazards while the
 maze is on; the HUD flags the run `MAZE`.
 
 **Sprint** (menu → **Sprint**, or `snaktui --sprint`) is a 60-second timed run
-on your usual arena and difficulty. The clock only burns while actually
-playing — the ready countdown and pauses freeze it — and the HUD counts it
-down live. Running out of time ends the run as a *clear*, not a death, and
-the results screen tags the mode (`MAZE`, `SPRINT`, or both). Restarting or
-pressing **Play Again** keeps the Sprint format. Daily Challenge keeps its
-fixed format: neither maze walls nor the sprint clock apply to it.
+on your usual arena and difficulty. The clock only burns while you are actually
+playing (the ready countdown and pauses freeze it), and the HUD counts it down
+live. Running out of time ends the run as a *clear*, not a death, and the
+results screen tags the mode (`MAZE`, `SPRINT`, or both). Restarting or pressing
+**Play Again** keeps the Sprint format. Daily Challenge keeps its fixed format:
+neither maze walls nor the sprint clock apply to it.
 
-On touch screens you can steer by dragging or swiping anywhere in the arena —
-the dominant axis of the drag commits to a turn, and small wobbles are
-ignored as jitter.
+On touch screens you can steer by dragging or swiping anywhere in the arena.
+The dominant axis of the drag commits to a turn, and small wobbles are ignored
+as jitter.
 
 ### Settings
 
@@ -267,12 +271,12 @@ accent2, golden, speed, danger) so you can see a theme before switching.
 **Browse themes** opens the full picker: `↑↓` previews live, `←→` jumps three,
 `Enter` applies, `Esc` restores the theme you started with.
 **Low graphics** strips the snake gradient, death flash, food pulse, halo and
-every particle/pop-up, and uses one flat background — a big win on slow
+every particle and pop-up, then uses one flat background. Big win on slow
 terminals or remote SSH sessions.
 **ASCII mode** swaps every arena glyph for a 7-bit character (`#` snake, `@`
 head, `X` hazards, letter food, `+--` overlays) so the game plays on legacy or
 monochrome terminals. **FPS overlay** adds a live repaint rate to the HUD so you
-can watch the adaptive-repaint performance tuning at work.
+can watch the adaptive-repaint tuning at work.
 
 | Key | Action |
 | --- | --- |
@@ -293,7 +297,7 @@ can watch the adaptive-repaint performance tuning at work.
 | Frenzy | `✦` | +25 | Double points for 6s |
 | Magnet | `✚` | +20 | Drags apples toward the snake for 8s |
 | Prune | `✂` | +20 | Instantly shears up to 3 tail segments |
-| Hazard | `▓` | — | Deadly obstacle |
+| Hazard | `▓` | none | Deadly obstacle |
 
 Every apple eaten within the combo window raises the multiplier, capped at
 **x5**. Level up every **4** apples. The multiplier applies to all food.
@@ -311,8 +315,8 @@ Settings and scores live in a single JSON document:
 
 Scores are sorted, capped at ten entries, and saved atomically. A corrupt or
 unreadable file is ignored instead of crashing the game. Settings include the
-arena size (Auto / Small / Medium / Large) — Auto fits the arena to your
-terminal, the others cap it at 24×12, 32×16 or 40×20 cells.
+arena size (Auto / Small / Medium / Large). Auto fits the arena to your
+terminal; the others cap it at 24×12, 32×16 or 40×20 cells.
 
 ## Project layout
 
@@ -355,44 +359,44 @@ work over SSH and in CI without a TTY.
 
 ## Troubleshooting
 
-- **No colors or blocky glyphs** — use a terminal with Unicode and truecolor
+- **No colors or blocky glyphs.** Use a terminal with Unicode and truecolor
   support, and a font with good box-drawing coverage. Try `TERM=xterm-256color`.
-- **Layout looks cramped** — the game wants at least **80×24**; **100×30** or
+- **Layout looks cramped.** The game wants at least **80×24**; **100×30** or
   larger is better. The sidebar hides automatically on narrow terminals.
-- **`ruff` builds from source on Termux** — install the prebuilt package with
+- **`ruff` builds from source on Termux.** Install the prebuilt package with
   `pkg install ruff` instead of `pip install ruff`.
-- **Over SSH** — make sure the session uses a UTF-8 locale, e.g.
+- **Over SSH.** Make sure the session uses a UTF-8 locale, e.g.
   `export LANG=en_US.UTF-8`.
-- **Reset settings or scores** — delete
+- **Reset settings or scores.** Delete
   `${XDG_DATA_HOME:-$HOME/.local/share}/snaktui/state.json`.
-- **Textual errors after an upgrade** — update it with
+- **Textual errors after an upgrade.** Update it with
   `python -m pip install -U textual`.
 
 ## Contributing
 
-PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+PRs welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 🛠️ More from Mark44928
 
 Tiny tools from the same family (a few TUIs lean on Textual or FTXUI):
 
-- [Pythonator](https://github.com/Mark44928/Pythonator) — Python rewrite of Plusalator — stdlib-core, optional Textual TUI extra, `--eval`/`--json`
-- [Solvamath](https://github.com/Mark44928/Solvamath) — terminal math puzzle game — seven puzzle types, daily seed, achievements
-- [Bluney](https://github.com/Mark44928/Bluney) — blue-injected theme family — dark + light, single palette.json
-- [Fluffless Prompt](https://github.com/Mark44928/FlufflessPrompt) — quiet Oh My Zsh theme — Git state, exit codes, clock
-- [Weatui](https://github.com/Mark44928/Weatui) — friendly Open-Meteo weather TUI — saved cities, forecasts, no API key
-- [Yellen](https://github.com/Mark44928/Yellen) — golden-yellow theme family — dark + light, single palette.json
-- [Mark44928](https://github.com/Mark44928) — profile and project index
-- [plusafetch](https://github.com/Mark44928/plusafetch) — C++23 fetch for Termux — ~23 ms, zero subprocesses on the default path
-- [Plusalator](https://github.com/Mark44928/Plusalator) — C++17 calculator REPL — Qalculate-flavored, ghost autosuggest, 19 themes
-- [GrubBlastersHTML](https://github.com/Mark44928/GrubBlastersHTML) — Turn-based artillery in one HTML file — 73 weapons, fully destructible terrain
-- [Easy-Termux-Package-Manager](https://github.com/Mark44928/Easy-Termux-Package-Manager) — fzf-driven package manager for Termux — snapshots, audit, 194 tests
-- [NoNameOS](https://github.com/Mark44928/NoNameOS) — OS simulation in a single C++17 file — virtual FS, real shell
-- [Greenit](https://github.com/Mark44928/Greenit) — green-injected theme family — dark + light, single palette.json
-- [CalculaHTML](https://github.com/Mark44928/CalculaHTML) — static HTML calculator — 16 themes + System mode, zero deps
-- [android12-fastfetch](https://github.com/Mark44928/android12-fastfetch) — fastfetch config for Android 12 + native X11 Termux desktops
-- [debloat-android-tv](https://github.com/Mark44928/debloat-android-tv) — ADB debloat for rooted Android 9+ TV sticks & boxes
-- [Android9-audios](https://github.com/Mark44928/Android9-audios) — 217 stock Android 9 system sounds + per-file SHA-256
+- [Pythonator](https://github.com/Mark44928/Pythonator): Python rewrite of Plusalator, stdlib core, optional Textual TUI extra, `--eval`/`--json`
+- [Solvamath](https://github.com/Mark44928/Solvamath): terminal math puzzle game, seven puzzle types, daily seed, achievements
+- [Bluney](https://github.com/Mark44928/Bluney): blue-injected theme family, dark + light, single palette.json
+- [Fluffless Prompt](https://github.com/Mark44928/FlufflessPrompt): quiet Oh My Zsh theme, Git state, exit codes, clock
+- [Weatui](https://github.com/Mark44928/Weatui): friendly Open-Meteo weather TUI, saved cities, forecasts, no API key
+- [Yellen](https://github.com/Mark44928/Yellen): golden-yellow theme family, dark + light, single palette.json
+- [Mark44928](https://github.com/Mark44928): profile and project index
+- [plusafetch](https://github.com/Mark44928/plusafetch): C++23 fetch for Termux, ~23 ms, zero subprocesses on the default path
+- [Plusalator](https://github.com/Mark44928/Plusalator): C++17 calculator REPL, Qalculate-flavored, ghost autosuggest, 19 themes
+- [GrubBlastersHTML](https://github.com/Mark44928/GrubBlastersHTML): Turn-based artillery in one HTML file, 73 weapons, fully destructible terrain
+- [Easy-Termux-Package-Manager](https://github.com/Mark44928/Easy-Termux-Package-Manager): fzf-driven package manager for Termux, snapshots, audit, 194 tests
+- [NoNameOS](https://github.com/Mark44928/NoNameOS): OS simulation in a single C++17 file, virtual FS, real shell
+- [Greenit](https://github.com/Mark44928/Greenit): green-injected theme family, dark + light, single palette.json
+- [CalculaHTML](https://github.com/Mark44928/CalculaHTML): static HTML calculator, 16 themes + System mode, zero deps
+- [android12-fastfetch](https://github.com/Mark44928/android12-fastfetch): fastfetch config for Android 12 + native X11 Termux desktops
+- [debloat-android-tv](https://github.com/Mark44928/debloat-android-tv): ADB debloat for rooted Android 9+ TV sticks & boxes
+- [Android9-audios](https://github.com/Mark44928/Android9-audios): 217 stock Android 9 system sounds + per-file SHA-256
 
 ## License
 
@@ -406,4 +410,4 @@ MIT © 2026 SnakTUI Contributors. See [LICENSE](LICENSE).
 
 ---
 
-**More projects:** [Mark44928's hub](https://mark44928.github.io/Mark44928/) — a family of mostly small tools for Termux, Linux, and the terminal; a few TUIs lean on Textual or FTXUI.
+**More projects:** [Mark44928's hub](https://mark44928.github.io/Mark44928/), a family of mostly small tools for Termux, Linux, and the terminal. A few TUIs lean on Textual or FTXUI.
